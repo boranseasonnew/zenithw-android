@@ -12,8 +12,8 @@ android {
         applicationId = "space.zenithw.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3001001
-        versionName = "3.1.1"
+        versionCode = 3001002
+        versionName = "3.1.2"
         buildConfigField("boolean", "F_DROID", fdroidBuild.toString())
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -31,7 +31,7 @@ android {
         debug {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
-            resValue("string", "app_name", "ZenithW 3.1.1 Preview")
+            resValue("string", "app_name", "ZenithW Local Preview")
         }
         release {
             applicationIdSuffix = if (fdroidBuild) ".fdroid" else ".stable"
@@ -40,6 +40,7 @@ android {
             isMinifyEnabled = false
         }
     }
+    if (!fdroidBuild) sourceSets.getByName("release").manifest.srcFile("src/github/AndroidManifest.xml")
     buildFeatures { compose = true; buildConfig = true }
     testBuildType = providers.gradleProperty("testBuildType").getOrElse("release")
     compileOptions {
@@ -84,7 +85,7 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.6.1")
     implementation(platform("androidx.compose:compose-bom:2025.09.01"))
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.10.1")

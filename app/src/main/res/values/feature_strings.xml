@@ -42,6 +42,8 @@
     <string name="feature_error_permission">Dosya izni eksik. Dosya veya klasörü yeniden seç.</string>
     <string name="feature_error_unsupported">Bu kaynak veya bağlantı desteklenmiyor.</string>
     <string name="feature_error_conversion">Medya işlenemedi. Biçim ve encoder uyumunu kontrol et.</string>
+    <string name="feature_error_output">İndirme sonunda kaydedilebilir bir çıktı bulunamadı.</string>
+    <string name="feature_error_output_destination">Dosya hedefe kaydedilemedi. İndirme klasörünü ve kullanılabilir depolamayı kontrol et.</string>
     <string name="feature_error_engine">Motor hazır değil veya işlem başarısız. Ayrıntılar için özel günlüğe bak.</string>
     <string name="feature_converter">Yerel medya araçları</string>
     <string name="feature_local_only">Yerel dosyalar; orijinaller korunur</string>

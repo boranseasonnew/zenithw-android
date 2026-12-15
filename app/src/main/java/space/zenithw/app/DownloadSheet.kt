@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,6 +38,11 @@ import coil.compose.AsyncImage
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Calendar
+import space.zenithw.app.icons.ErrorOutline
+import space.zenithw.app.icons.ExpandLess
+import space.zenithw.app.icons.ExpandMore
+import space.zenithw.app.icons.Link
+import space.zenithw.app.icons.PlaylistPlay
 
 @Composable
 fun DownloadSheet(
@@ -61,6 +67,7 @@ fun DownloadSheet(
     var raw by rememberSaveable(preview.url) { mutableStateOf(defaults.json().toString()) }
     var showFormats by rememberSaveable(preview.url) { mutableStateOf(false) }
     var advancedExpanded by rememberSaveable(preview.url) { mutableStateOf(false) }
+    var formatExpanded by rememberSaveable(preview.url) { mutableStateOf(false) }
     var suggestionActive by rememberSaveable(preview.url) { mutableStateOf(smartSuggested) }
     val o = remember(raw) { DownloadOptions.from(JSONObject(raw)) }
     fun update(value: DownloadOptions) {
@@ -104,7 +111,7 @@ fun DownloadSheet(
             LazyColumn(
                 Modifier.weight(1f, fill = false),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item("header") { DownloadPreviewHeader(preview, o, analyzing, analysisError, onDismiss, onRendered) }
                 item("type") {
@@ -115,29 +122,37 @@ fun DownloadSheet(
                     )
                 }
                 item("format") {
-                    DownloadFormatOptions(preview, o, analyzing, { showFormats = true }, ::update)
+                    val formatLabel = when (o.mode) {
+                        MediaMode.VIDEO -> listOf(
+                            o.height.takeIf { it > 0 }?.let { "${it}p" } ?: texts.getString(R.string.best),
+                            o.container.uppercase(java.util.Locale.ROOT),
+                        ).joinToString(" · ")
+                        MediaMode.AUDIO -> listOfNotNull(
+                            o.audioFormat.uppercase(java.util.Locale.ROOT),
+                            o.audioBitrate.takeIf { it > 0 }?.let { "$it kbps" },
+                        ).joinToString(" · ")
+                        MediaMode.SUBTITLES -> o.subtitleFormat.uppercase(java.util.Locale.ROOT)
+                    }
+                    Surface(
+                        onClick = { formatExpanded = !formatExpanded },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = PanelRaised,
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(texts.getString(R.string.download_format_summary), Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelLarge)
+                            Text(formatLabel, color = Silver, style = MaterialTheme.typography.bodyMedium)
+                            Icon(if (formatExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                null, Modifier.padding(start = 8.dp).size(20.dp), tint = Muted)
+                        }
+                    }
                 }
-                if (o.mode != MediaMode.SUBTITLES) item("quick-options") {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(
-                            selected = o.embedThumbnail,
-                            onClick = { update(o.copy(embedThumbnail = !o.embedThumbnail)) },
-                            label = { Text(texts.getString(R.string.download_sheet_cover)) },
-                        )
-                        FilterChip(
-                            selected = o.subtitles,
-                            onClick = { update(o.copy(subtitles = !o.subtitles)) },
-                            label = { Text(texts.getString(R.string.subtitle)) },
-                        )
-                        FilterChip(
-                            selected = o.embedMetadata,
-                            onClick = { update(o.copy(embedMetadata = !o.embedMetadata)) },
-                            label = { Text(texts.getString(R.string.download_sheet_metadata)) },
-                        )
-                    }
-                    plan.note?.let {
-                        Text(AppLanguage.message(texts, it), color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
+                if (formatExpanded) item("format-details") {
+                    DownloadFormatOptions(preview, o, analyzing, { showFormats = true }, ::update)
                 }
                 if (preview.isPlaylist) item("playlist") {
                     OutlinedButton(
@@ -175,6 +190,28 @@ fun DownloadSheet(
                     DownloadAdvancedToggle(advancedExpanded) { advancedExpanded = it }
                 }
                 if (advancedExpanded) {
+                if (o.mode != MediaMode.SUBTITLES) item("quick-options") {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = o.embedThumbnail,
+                            onClick = { update(o.copy(embedThumbnail = !o.embedThumbnail)) },
+                            label = { Text(texts.getString(R.string.download_sheet_cover)) },
+                        )
+                        FilterChip(
+                            selected = o.subtitles,
+                            onClick = { update(o.copy(subtitles = !o.subtitles)) },
+                            label = { Text(texts.getString(R.string.subtitle)) },
+                        )
+                        FilterChip(
+                            selected = o.embedMetadata,
+                            onClick = { update(o.copy(embedMetadata = !o.embedMetadata)) },
+                            label = { Text(texts.getString(R.string.download_sheet_metadata)) },
+                        )
+                    }
+                    plan.note?.let {
+                        Text(AppLanguage.message(texts, it), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                     item("presets") {
                         if (suggestionActive) {
                             Text(texts.getString(R.string.feature_suggested), style = MaterialTheme.typography.bodySmall, color = Muted)

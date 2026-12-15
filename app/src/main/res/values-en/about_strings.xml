@@ -5,8 +5,8 @@
     <string name="about_intro">Your own space for media. Download, organize and keep video and audio on your device.</string>
     <string name="about_creator">Created by boranseason.</string>
     <string name="about_updates_title">Application updates</string>
-    <string name="about_updates_detail">Tap this button to check the latest stable version on the official GitHub Releases page. Checking does not automatically download or install anything.</string>
-    <string name="about_check_updates">Check for updates</string>
+    <string name="about_updates_detail">If a newer stable release exists, the app downloads it and Android asks you to confirm installation.</string>
+    <string name="about_check_updates">Get update</string>
     <string name="about_checking">Checking releases…</string>
     <string name="about_update_current">No updates right now. You are using the current version.</string>
     <string name="about_update_ahead">This version is newer than the latest published stable release.</string>
@@ -28,4 +28,12 @@
     <string name="about_support_button">Support through GitHub Sponsors</string>
     <string name="about_website">ZenithW website</string>
     <string name="about_open_error">Could not open the link. Make sure a web browser is enabled on your device.</string>
+    <string name="about_download_update_progress">Downloading update · %1$d%%</string>
+    <string name="about_install_update">Install update</string>
+    <string name="about_install_permission">Allow installs from ZenithW in Android settings to continue.</string>
+    <string name="tool_remux_title">Remux</string>
+    <string name="tool_remux_summary">Change container and keep the streams</string>
+    <string name="tool_convert_title">Convert</string>
+    <string name="tool_convert_summary">Convert video, audio, and subtitles</string>
+    <string name="download_format_summary">Format and quality</string>
 </resources>

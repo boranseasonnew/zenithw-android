@@ -103,7 +103,7 @@ object FilenamePolicy {
     }
 }
 
-enum class RecoveryKind { FORBIDDEN, RATE_LIMIT, SESSION, FORMAT, SUBTITLE, NETWORK, STORAGE, PERMISSION, UNSUPPORTED, CONVERSION, ENGINE, UNKNOWN }
+enum class RecoveryKind { FORBIDDEN, RATE_LIMIT, SESSION, FORMAT, SUBTITLE, NETWORK, STORAGE, PERMISSION, OUTPUT, OUTPUT_DESTINATION, UNSUPPORTED, CONVERSION, ENGINE, UNKNOWN }
 
 data class RecoveryFailure(val kind: RecoveryKind, val httpStatus: Int? = null) {
     val code: String get() = httpStatus?.let { "HTTP_$it" } ?: kind.name
@@ -111,6 +111,12 @@ data class RecoveryFailure(val kind: RecoveryKind, val httpStatus: Int? = null) 
 
 object RecoveryPolicy {
     private val statusPattern = Regex("(?i)\\b(?:HTTP(?:\\s+(?:Error|status(?: code)?))?\\s*[:=_]?\\s*|status(?:code)?\\s*=\\s*)([1-5][0-9]{2})\\b")
+
+    fun failure(error: Throwable): RecoveryFailure = when (error) {
+        is DownloadFailureException -> error.failure
+        is SecurityException -> RecoveryFailure(RecoveryKind.PERMISSION)
+        else -> failure(error.message.orEmpty())
+    }
 
     fun failure(message: String): RecoveryFailure {
         // yt-dlp may include earlier warnings or retry attempts. The terminal
@@ -128,7 +134,9 @@ object RecoveryPolicy {
         val kind = when {
             listOf("session_unavailable", "auth_required", "seçili oturum bulunamadı", "sign in", "login required", "expired session", "cookies are no longer valid").any { it in m } -> RecoveryKind.SESSION
             "no space" in m || "enospc" in m || "storage_limit" in m -> RecoveryKind.STORAGE
-            "permission denied" in m || "securityexception" in m || "input_permission" in m || "output_permission" in m -> RecoveryKind.PERMISSION
+            listOf("permission denied", "permission denial", "securityexception", "input_permission", "output_permission", "eacces").any { it in m } -> RecoveryKind.PERMISSION
+            "no output files" in m -> RecoveryKind.OUTPUT
+            listOf("cannot create output", "cannot write output", "cannot save file", "cannot reserve output", "cannot rename output").any { it in m } -> RecoveryKind.OUTPUT_DESTINATION
             isSubtitleFailure(m) -> RecoveryKind.SUBTITLE
             status == 401 -> RecoveryKind.SESSION
             status == 429 || "too many requests" in m -> RecoveryKind.RATE_LIMIT

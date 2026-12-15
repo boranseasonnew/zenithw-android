@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +19,9 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import java.io.File
 import java.util.Locale
+import space.zenithw.app.icons.MusicNote
+import space.zenithw.app.icons.OpenInNew
+import space.zenithw.app.icons.PlayCircleOutline
 
 internal fun mediaDuration(seconds: Long): String {
     val value=seconds.coerceAtLeast(0)

@@ -42,6 +42,8 @@
     <string name="feature_error_permission">File permission is missing. Select the file or folder again.</string>
     <string name="feature_error_unsupported">This source or link is not supported.</string>
     <string name="feature_error_conversion">Media processing failed. Check format and encoder compatibility.</string>
+    <string name="feature_error_output">The download produced no file that could be saved.</string>
+    <string name="feature_error_output_destination">The file could not be saved to its destination. Check the download folder and available storage.</string>
     <string name="feature_error_engine">The engine is unavailable or the operation failed. See the private log for details.</string>
     <string name="feature_converter">Local media tools</string>
     <string name="feature_local_only">Local files; originals are preserved</string>

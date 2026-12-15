@@ -210,8 +210,12 @@ while True:
         # Retain the full info dictionary only in the app-private snapshot used by
         # --load-info-json. The small UI message avoids per-character huge JSON reads.
         link_expiry = 0
-        if ('entries' not in sanitized and not sanitized.get('is_live')
-                and sanitized.get('live_status') not in ('is_live', 'is_upcoming', 'post_live')):
+        snapshot_status = 'unavailable'
+        if 'entries' in sanitized:
+            snapshot_status = 'collection'
+        elif sanitized.get('is_live') or sanitized.get('live_status') in ('is_live', 'is_upcoming', 'post_live'):
+            snapshot_status = 'live'
+        else:
             destination = Path(request['snapshot'])
             destination.unlink(missing_ok=True)
             staged = destination.with_suffix('.partial')
@@ -228,6 +232,7 @@ while True:
                 if complete:
                     staged.replace(destination)
                     link_expiry = snapshot_expiry(sanitized)
+                snapshot_status = 'ready' if complete else 'too_large'
             finally:
                 staged.unlink(missing_ok=True)
         if not reusable:
@@ -235,7 +240,7 @@ while True:
             ydl.close()
             ydl = None
         emit('result', info=compact(sanitized), extract_ms=extract_ms,
-             link_expiry_seconds=link_expiry,
+             link_expiry_seconds=link_expiry, snapshot_status=snapshot_status,
              serialize_ms=round((time.monotonic()-serialization)*1000),
              network_count=network_count, network_headers_ms=network_headers_ms)
     except Exception as error:

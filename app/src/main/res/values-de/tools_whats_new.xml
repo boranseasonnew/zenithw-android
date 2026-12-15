@@ -1,0 +1,13 @@
+<resources>
+    <string name="about_whats_new">Neuigkeiten</string>
+    <string name="whats_new_download">Downloads warten kürzer auf die Vorschau.</string>
+    <string name="whats_new_tools">Remux unterstützt mehr Formate. Bilder lassen sich umwandeln und skalieren.</string>
+    <string name="whats_new_languages">Weitere Sprachen sind verfügbar. Sammellinks stehen oben.</string>
+    <string name="settings_tools_summary">Remux, Konvertierung und Bildwerkzeuge</string>
+    <string name="image_tool_title">Bildkonverter</string>
+    <string name="image_tool_summary">Skalieren und als PNG, JPEG oder WebP speichern</string>
+    <string name="image_width">Breite (px)</string>
+    <string name="image_height">Höhe (px)</string>
+    <string name="image_aspect">Seitenverhältnis beibehalten</string>
+    <string name="image_tool_error">Bild konnte nicht gespeichert werden. Prüfe Format und Größe.</string>
+</resources>

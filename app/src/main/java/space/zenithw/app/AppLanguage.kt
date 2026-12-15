@@ -2,6 +2,7 @@ package space.zenithw.app
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.LocaleList
 import android.view.ContextThemeWrapper
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.util.Locale
@@ -9,16 +10,24 @@ import java.util.Locale
 val LocalAppContext=staticCompositionLocalOf<Context> { error("App language context missing") }
 
 object AppLanguage {
-    val choices=listOf("tr" to "Türkçe","en" to "English","de" to "Deutsch","fr" to "Français","ru" to "Русский")
+    val choices=listOf("tr" to "Türkçe","en" to "English","de" to "Deutsch","fr" to "Français","ru" to "Русский",
+        "vi" to "Tiếng Việt", "zh-CN" to "简体中文", "ja" to "日本語", "az" to "Azərbaycanca",
+        "hi" to "हिन्दी", "pt-BR" to "Português (Brasil)", "es" to "Español")
+    private val added = setOf("vi", "zh-CN", "ja", "az", "hi", "pt-BR", "es")
     fun valid(tag: String)=tag.takeIf { value -> choices.any { it.first==value } } ?: "tr"
     fun context(base: Context,tag: String=base.getSharedPreferences("zenithw_v2",Context.MODE_PRIVATE).getString("language","tr") ?: "tr"): Context {
         val configuration=Configuration(base.resources.configuration)
-        configuration.setLocale(Locale.forLanguageTag(valid(tag)))
+        val selected = valid(tag)
+        val primary = Locale.forLanguageTag(selected)
+        if (selected in added) configuration.setLocales(LocaleList(primary, Locale.ENGLISH))
+        else configuration.setLocale(primary)
         return ContextThemeWrapper(base,base.theme).apply { applyOverrideConfiguration(configuration) }
     }
     // Older download records store Turkish status text. Translate those app-owned messages
     // at display time, so changing language also updates history without rewriting user data.
     private val legacy=mapOf(
+        "İndirme sonunda kaydedilebilir bir çıktı bulunamadı." to R.string.feature_error_output,
+        "Dosya hedefe kaydedilemedi. İndirme klasörünü ve kullanılabilir depolamayı kontrol et." to R.string.feature_error_output_destination,
         "Yapıştır" to R.string.paste,
         "İndir" to R.string.download,
         "Dosyalar" to R.string.files,

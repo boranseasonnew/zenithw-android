@@ -42,6 +42,8 @@
     <string name="feature_error_permission">Нет доступа к файлу. Выберите файл или папку снова.</string>
     <string name="feature_error_unsupported">Источник или ссылка не поддерживается.</string>
     <string name="feature_error_conversion">Обработка не удалась. Проверьте формат и кодировщики.</string>
+    <string name="feature_error_output">После загрузки не найден файл, который можно сохранить.</string>
+    <string name="feature_error_output_destination">Не удалось сохранить файл. Проверь папку загрузок и доступное место.</string>
     <string name="feature_error_engine">Движок недоступен или операция не удалась. Подробности в локальном журнале.</string>
     <string name="feature_converter">Локальная обработка медиа</string>
     <string name="feature_local_only">Локальные файлы; оригиналы сохраняются</string>

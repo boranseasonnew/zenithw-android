@@ -30,6 +30,7 @@ source = root / "app/src/main/java/space/zenithw/app"
 names = ["DownloadPolicy", "BulkLinks", "InspectionPolicy", "CommandArguments", "ExtractionDiagnostics", "PreviewPolicy", "FeaturePolicy"]
 with tempfile.TemporaryDirectory(prefix="zenith-checks-") as output:
     files = [str(source / f"{name}.kt") for name in names]
+    files.append(str(source / "DownloadOutcome.kt"))
     files += [str(root / f"tests/{name}Check.kt") for name in names]
     subprocess.run([str(java), "-cp", classpath, "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
                     "-no-stdlib", "-no-reflect", "-classpath", classpath,

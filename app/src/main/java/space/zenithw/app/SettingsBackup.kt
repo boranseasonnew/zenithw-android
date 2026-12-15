@@ -38,7 +38,7 @@ class SettingsBackup(private val context: Context,private val store: LocalStore)
             entry.getBoolean("favorite")
         }
         require(root.getString("theme") in setOf("system","dark","light"))
-        require(root.getString("language") in setOf("tr","en","de","fr","ru"))
+        require(AppLanguage.choices.any { it.first == root.getString("language") })
         require(root.getInt("concurrency") in 1..5)
         validateOptions(root.getJSONObject("defaults"))
         val profiles=root.getJSONArray("profiles");require(profiles.length()<=100)

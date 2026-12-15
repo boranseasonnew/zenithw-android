@@ -5,8 +5,8 @@
     <string name="about_intro">Твоё пространство для медиа. Загружай, упорядочивай и храни видео и аудио на своём устройстве.</string>
     <string name="about_creator">Разработано boranseason.</string>
     <string name="about_updates_title">Обновления приложения</string>
-    <string name="about_updates_detail">Нажми эту кнопку, чтобы проверить последнюю стабильную версию на официальной странице GitHub Releases. Проверка ничего не загружает и не устанавливает автоматически.</string>
-    <string name="about_check_updates">Проверить обновления</string>
+    <string name="about_updates_detail">Приложение скачает новую стабильную версию. Android запросит подтверждение установки.</string>
+    <string name="about_check_updates">Получить обновление</string>
     <string name="about_checking">Проверка версий…</string>
     <string name="about_update_current">Обновлений пока нет. Ты используешь актуальную версию.</string>
     <string name="about_update_ahead">Эта версия новее последнего опубликованного стабильного выпуска.</string>
@@ -28,4 +28,12 @@
     <string name="about_support_button">Поддержать через GitHub Sponsors</string>
     <string name="about_website">Сайт ZenithW</string>
     <string name="about_open_error">Не удалось открыть ссылку. Проверь, включён ли на устройстве веб-браузер.</string>
+    <string name="about_download_update_progress">Загрузка обновления · %1$d%%</string>
+    <string name="about_install_update">Установить обновление</string>
+    <string name="about_install_permission">Разрешите установку из ZenithW в настройках Android.</string>
+    <string name="tool_remux_title">Ремультиплексирование</string>
+    <string name="tool_remux_summary">Сменить контейнер и сохранить потоки</string>
+    <string name="tool_convert_title">Конвертация</string>
+    <string name="tool_convert_summary">Конвертировать видео, звук и субтитры</string>
+    <string name="download_format_summary">Формат и качество</string>
 </resources>

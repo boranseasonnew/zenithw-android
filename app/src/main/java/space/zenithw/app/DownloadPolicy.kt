@@ -1,6 +1,9 @@
 package space.zenithw.app
 
-/** Pure request rules, shared by the engine and the focused JVM checks. */
+import java.io.File
+import java.io.IOException
+
+/** Download request and output rules shared by the engine and worker. */
 object DownloadPolicy {
     data class ThumbnailPlan(val embed: Boolean, val write: Boolean, val convert: String?, val note: String?)
     fun thumbnailPlan(mode: String, container: String, audioFormat: String,
@@ -39,21 +42,130 @@ object DownloadPolicy {
         it.trim().startsWith("[download] ") && it.contains("has already been recorded in the archive")
     }
 
-    private val mediaExtensions = setOf("mp4", "mkv", "webm", "mov", "m4v", "mp3", "m4a", "opus", "wav", "flac", "ogg")
+    private val mediaExtensions = setOf("mp4", "mkv", "webm", "mov", "m4v", "mp3", "m4a", "opus", "wav", "flac", "ogg", "ts", "aac")
     private val subtitleExtensions = setOf("srt", "vtt", "ass", "lrc")
+    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp")
+    internal const val OUTPUT_EXCLUSIONS = ".output-exclusions.json"
+    internal const val STAGED_OUTPUT_EXCLUSIONS = ".output-exclusions.json.new"
+    private val internalFiles = setOf("session.txt", "source-info.json", ".source-info.json",
+        "source-capture.json", ".source-capture.json", ".subtitle-fallback", ".merge-clips.txt", ".zenith-owned", OUTPUT_EXCLUSIONS, STAGED_OUTPUT_EXCLUSIONS)
+
+    fun isInternalOutput(name: String): Boolean = name.lowercase() in internalFiles
+    fun isMediaOutput(name: String): Boolean = name.extension() in mediaExtensions
+    fun isSubtitleOutput(name: String): Boolean = name.extension() in subtitleExtensions
 
     fun isExpectedOutput(name: String, mode: String, custom: Boolean): Boolean {
         if (!isPublicOutput(name)) return false
-        if (custom) return true
-        val extension = name.substringAfterLast('.', "").lowercase()
-        return extension in if (mode == "SUBTITLES") subtitleExtensions else mediaExtensions
+        return custom || if (mode == "SUBTITLES") isSubtitleOutput(name) else isMediaOutput(name)
     }
 
-    fun isPublicOutput(name: String): Boolean {
-        if(name.startsWith(".") || name.contains(".temp.") || name.contains(".part.") || name=="source-info.json") return false
-        if(name.endsWith(".info.json") || name.endsWith(".description")) return true
-        return name.substringAfterLast('.', "").lowercase() in mediaExtensions + subtitleExtensions + setOf("jpg", "jpeg", "png", "webp")
+    fun isPublicOutput(name: String): Boolean = isOutputName(name) && !hasTemporaryStem(name)
+
+    private fun isOutputName(name: String): Boolean {
+        if (isInternalOutput(name) || name.any { it == '/' || it == '\\' || it.isISOControl() }) return false
+        val lower = name.lowercase()
+        return lower.endsWith(".info.json") || lower.endsWith(".description") ||
+            isMediaOutput(lower) || isSubtitleOutput(lower) || lower.extension() in imageExtensions
     }
+
+    // yt-dlp's pending media can end in .part or use an infix next to the final extension.
+    // Dots in the rest of a title, such as "x.part.2 [id].mp4", do not make it temporary.
+    private fun hasTemporaryStem(name: String): Boolean {
+        val stem = name.dropLast(outputSuffix(name).length).lowercase()
+        return stem.endsWith(".temp") || stem.endsWith(".part")
+    }
+
+    private fun String.extension(): String = substringAfterLast('.', "").lowercase()
+    private fun outputSuffix(name: String): String =
+        if (name.endsWith(".info.json", true)) name.takeLast(".info.json".length)
+        else name.substring(name.lastIndexOf('.').coerceAtLeast(0))
+
+    private fun outputFiles(directory: File): List<File> = directory.canonicalFile.listFiles().orEmpty()
+        .filter { it.isFile && it.length() > 0 && it.canonicalFile == it }
+
+    internal fun publicOutputFiles(directory: File, excludedNames: Set<String> = emptySet()): List<File> =
+        outputFiles(directory).filter { it.name !in excludedNames && isPublicOutput(it.name) }
+
+    internal fun outputEvidence(
+        directory: File,
+        inputNames: Set<String>,
+        finalInputs: Map<String, Set<String>>,
+        keepOriginal: Boolean
+    ): OutputEvidence {
+        val existing = outputFiles(directory).filter { isOutputName(it.name) }.mapTo(mutableSetOf(), File::getName)
+        val validOutputs = finalInputs.filterKeys(existing::contains)
+        val recordedInputs = inputNames + finalInputs.values.flatten()
+        val allowedInputs = if (keepOriginal) validOutputs.values.flatten() else emptyList()
+        val excluded = recordedInputs.filterTo(mutableSetOf()) {
+            it in existing && it !in validOutputs && it !in allowedInputs
+        }
+        return OutputEvidence(validOutputs.keys, excluded)
+    }
+
+    internal data class OutputEvidence(val finalNames: Set<String>, val excludedNames: Set<String>)
+
+    internal fun keepOriginalOutputs(default: Boolean, arguments: List<String>): Boolean =
+        when (arguments.lastOrNull { it in setOf("-k", "--keep-video", "--no-keep-video") }) {
+            "-k", "--keep-video" -> true
+            "--no-keep-video" -> false
+            else -> default
+        }
+
+    /** Keep nonempty local data on failure, including incomplete and unrecognized output. */
+    fun hasRecoveryCopy(directory: File): Boolean = outputFiles(directory).any { !isInternalOutput(it.name) }
+
+    internal fun normalizeOutputs(
+        directory: File,
+        finalizedNames: Set<String> = emptySet(),
+        excludedNames: Set<String> = emptySet(),
+        replaceReserved: (File, File) -> Boolean = File::renameTo
+    ): List<File> {
+        val outputs = outputFiles(directory).filter {
+            it.name !in excludedNames && isOutputName(it.name) && (!hasTemporaryStem(it.name) || it.name in finalizedNames)
+        }
+        val toRename = outputs.filter { it.name.startsWith('.') || hasTemporaryStem(it.name) }.sortedBy(File::getName)
+        if (toRename.isEmpty()) return outputs
+
+        // Keep the same prefix across dotted media and sidecars so a cover still matches its video.
+        var attempt = 1
+        var moves: Map<File, File>
+        do {
+            if (attempt > 128) throw IOException("Cannot reserve output file")
+            val prefix = outputPrefix(attempt++)
+            val plannedTargets = mutableSetOf<File>()
+            moves = toRename.associateWith { file ->
+                var sequence = attempt
+                var target = visibleTarget(file, prefix)
+                while (!plannedTargets.add(target)) target = visibleTarget(file, outputPrefix(sequence++))
+                target
+            }
+        } while (moves.values.any(File::exists))
+
+        for ((source, target) in moves) {
+            // Reserve the new name before renameTo, which can otherwise replace a destination.
+            if (!target.createNewFile()) throw IOException("Cannot reserve output file")
+            try {
+                if (!replaceReserved(source, target)) throw IOException("Cannot rename output file")
+            } catch (error: Exception) {
+                target.delete()
+                throw error
+            }
+        }
+        return outputs.map { moves[it] ?: it }
+    }
+
+    private fun outputPrefix(attempt: Int): String = if (attempt == 1) "ZenithW " else "ZenithW ($attempt) "
+
+    private fun visibleTarget(file: File, prefix: String): File {
+        val suffix = outputSuffix(file.name)
+        var title = file.name.dropLast(suffix.length)
+        val addition = if (hasTemporaryStem(file.name)) " (final)" else ""
+        while ((prefix + title + addition + suffix).toByteArray().size > 255) {
+            title = title.substring(0, title.offsetByCodePoints(title.length, -1))
+        }
+        return File(file.parentFile, prefix + title + addition + suffix)
+    }
+
     fun progressDetail(percent: Float, eta: Long, line: String): String = when {
         line.contains("ZenithWSquareCover") -> "Kare kapak hazırlanıyor"
         line.contains("ZenithWProcessing") -> "Son işlemler yapılıyor"
@@ -106,6 +218,8 @@ object DownloadPolicy {
             RecoveryKind.SUBTITLE -> "Seçilen altyazı alınamadı. Kaynakta başka bir dil veya altyazı biçimi seç."
             RecoveryKind.NETWORK -> "Ağ bağlantısı kesildi veya kaynak zamanında yanıt vermedi."
             RecoveryKind.STORAGE -> "Cihazda indirmeyi tamamlamak için yeterli boş alan yok."
+            RecoveryKind.OUTPUT -> "İndirme sonunda kaydedilebilir bir çıktı bulunamadı."
+            RecoveryKind.OUTPUT_DESTINATION -> "Dosya hedefe kaydedilemedi. İndirme klasörünü ve kullanılabilir depolamayı kontrol et."
             RecoveryKind.PERMISSION -> "Dosyaya erişilemedi. İndirme klasörünün izinlerini kontrol et."
             else -> failureDetail(original)
         }

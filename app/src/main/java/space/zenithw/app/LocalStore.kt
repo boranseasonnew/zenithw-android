@@ -210,9 +210,9 @@ class CookieVault(private val context: Context) {
         }
         val hosts=rows.map { it[0].removePrefix(".") }.distinct()
         val host=if(hosts.size==1) hosts.first() else "${hosts.first()} +${hosts.size-1} site"
-        return save(UUID.randomUUID().toString(),host,rows.size,"# Netscape HTTP Cookie File\n"+lines.joinToString("\n")+"\n")
+        return save(UUID.randomUUID().toString(),host,rows.size,"# Netscape HTTP Cookie File\n"+lines.joinToString("\n")+"\n", domains = hosts)
     }
-    private fun save(id: String,host: String,count: Int,text: String,userAgent: String=""): CookieProfile {
+    private fun save(id: String,host: String,count: Int,text: String,userAgent: String="", domains: List<String> = listOf(host)): CookieProfile {
         require(userAgent.length<=1024 && userAgent.none(Char::isISOControl))
         val cipher=Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE,key()) }
         val encrypted=cipher.doFinal(text.toByteArray(Charsets.UTF_8))
@@ -220,6 +220,7 @@ class CookieVault(private val context: Context) {
         val data=JSONObject().put("id",id).put("host",host).put("count",count)
             .put("updated",updated).put("iv",Base64.encodeToString(cipher.iv,Base64.NO_WRAP))
             .put("payload",Base64.encodeToString(encrypted,Base64.NO_WRAP)).put("userAgent",userAgent)
+            .put("domains", JSONArray(domains))
         require(preferences.edit().putString(id,data.toString()).commit())
         return CookieProfile(id,host,count,updated)
     }
@@ -246,6 +247,28 @@ class CookieVault(private val context: Context) {
             value.length <= 1024 && value.none(Char::isISOControl)
         }.orEmpty()
         SessionIdentity(data.optLong("updated"), agent)
+    }
+
+    internal fun idForUrl(id: String?, url: String): String? {
+        if (id == null || !exists(id)) return id
+        val data = record(id)
+        val saved = data.optJSONArray("domains")
+        val domains = when {
+            saved != null -> List(saved.length()) { saved.getString(it) }
+            !data.optString("host").contains(' ') -> listOf(data.optString("host"))
+            else -> {
+                // Older imported profiles stored only a display label alongside the encrypted file.
+                val bytes = decrypt(data)
+                try {
+                    bytes.toString(Charsets.UTF_8).lineSequence()
+                        .filter { it.isNotBlank() && (!it.startsWith("#") || it.startsWith("#HttpOnly_")) }
+                        .map { it.removePrefix("#HttpOnly_").substringBefore('\t') }.distinct().toList()
+                } finally {
+                    bytes.fill(0)
+                }
+            }
+        }
+        return id.takeIf { CookieScope.matches(url, domains) }
     }
 
     @Synchronized internal fun requireAvailable(id: String?) {

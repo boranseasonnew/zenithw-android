@@ -2,6 +2,13 @@ package space.zenithw.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.io.File
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -14,18 +21,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +38,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import space.zenithw.app.icons.Code
+import space.zenithw.app.icons.Download
+import space.zenithw.app.icons.FolderOpen
+import space.zenithw.app.icons.HelpOutline
+import space.zenithw.app.icons.Movie
+import space.zenithw.app.icons.OpenInNew
+import space.zenithw.app.icons.PrivacyTip
+import space.zenithw.app.icons.Public
+import space.zenithw.app.icons.SystemUpdate
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
@@ -50,6 +58,29 @@ fun AboutScreen(onBack: () -> Unit) {
     var openFailed by remember { mutableStateOf(false) }
     val storeManaged = BuildConfig.F_DROID
     val stable = BuildConfig.APPLICATION_ID == "space.zenithw.app.stable"
+    val activityContext = LocalContext.current
+    var pendingApkPath by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingApk = pendingApkPath?.let(::File)?.takeIf(File::isFile)
+    var downloadPercent by remember { mutableStateOf<Int?>(null) }
+    var installPermissionNeeded by rememberSaveable { mutableStateOf(false) }
+    fun openInstaller(file: File) {
+        runCatching { activityContext.startActivity(AppUpdateInstaller.installIntent(activityContext, file)) }
+            .onFailure { checkFailed = true }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val allowed = Build.VERSION.SDK_INT < 26 || activityContext.packageManager.canRequestPackageInstalls()
+        installPermissionNeeded = !allowed
+        if (allowed) pendingApkPath?.let(::File)?.takeIf(File::isFile)?.let(::openInstaller)
+    }
+    fun install(file: File) {
+        if (Build.VERSION.SDK_INT >= 26 && !activityContext.packageManager.canRequestPackageInstalls()) {
+            installPermissionNeeded = true
+            runCatching {
+                permissionLauncher.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activityContext.packageName}")))
+            }.onFailure { checkFailed = true }
+        } else openInstaller(file)
+    }
+
     fun open(url: String) {
         // All call sites use constants or the checker's strictly parsed tag.
         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))); openFailed = false }
@@ -73,7 +104,6 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                 }
                 Text(context.getString(R.string.about_intro), style = MaterialTheme.typography.bodyLarge)
-                Text(context.getString(R.string.about_creator), color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
         AboutCard(Icons.Outlined.SystemUpdate, context.getString(R.string.about_updates_title)) {
@@ -85,19 +115,40 @@ fun AboutScreen(onBack: () -> Unit) {
                 }
             } else if (stable) {
                 Button(onClick = {
-                    checking = true; checkFailed = false; result = null
+                    checkFailed = false
+                    val ready = pendingApk
+                    if (ready?.isFile == true) return@Button install(ready)
+                    checking = true
+                    result = null
                     scope.launch {
-                        try { result = AppReleaseChecker.check() }
+                        try {
+                            val release = AppReleaseChecker.check()
+                            result = release
+                            if (release.status == AppReleaseStatus.AVAILABLE) {
+                                downloadPercent = 0
+                                val file = AppUpdateInstaller.download(activityContext, checkNotNull(release.asset)) {
+                                    downloadPercent = it
+                                }
+                                pendingApkPath = file.absolutePath
+                                install(file)
+                            }
+                        }
                         catch (error: CancellationException) { throw error }
                         catch (_: Exception) { checkFailed = true }
-                        finally { checking = false }
+                        finally { checking = false; downloadPercent = null }
                     }
                 }, enabled = !checking, shape = RoundedCornerShape(14.dp)) {
                     if (checking) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(10.dp))
                     }
-                    Text(context.getString(if (checking) R.string.about_checking else R.string.about_check_updates))
+                    val percentage = downloadPercent
+                    Text(when {
+                        percentage != null -> context.getString(R.string.about_download_update_progress, percentage)
+                        checking -> context.getString(R.string.about_checking)
+                        pendingApk != null -> context.getString(R.string.about_install_update)
+                        else -> context.getString(R.string.about_check_updates)
+                    })
                 }
             }
             AnimatedVisibility(result != null || checkFailed, enter = fadeIn(tween(140)), exit = fadeOut(tween(100))) {
@@ -112,13 +163,15 @@ fun AboutScreen(onBack: () -> Unit) {
                     }
                     Text(message, color = if (checkFailed) MaterialTheme.colorScheme.error else Silver, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                    if (release?.status == AppReleaseStatus.AVAILABLE) {
-                        OutlinedButton(onClick = { open(release.url) }, shape = RoundedCornerShape(14.dp)) {
-                            Text(context.getString(R.string.about_view_release))
-                            Spacer(Modifier.width(8.dp)); Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp))
-                        }
+                    if (installPermissionNeeded) {
+                        Text(context.getString(R.string.about_install_permission), color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+            }
+        }
+        AboutCard(Icons.Outlined.Info, context.getString(R.string.about_whats_new)) {
+            listOf(R.string.whats_new_download, R.string.whats_new_tools, R.string.whats_new_languages).forEach { item ->
+                Text(context.getString(item), color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
         AboutCard(Icons.Outlined.Public, context.getString(R.string.about_mission_title)) {

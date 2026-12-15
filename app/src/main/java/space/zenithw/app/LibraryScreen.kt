@@ -9,7 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +24,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import space.zenithw.app.icons.DragHandle
+import space.zenithw.app.icons.FilterList
+import space.zenithw.app.icons.GridView
+import space.zenithw.app.icons.StarBorder
 
 @Composable fun LibraryScreen(model: ZenithViewModel,jobs: List<DownloadJob>,initialHistory: Boolean,onOpen: (DownloadJob,Boolean)->Unit) {
     val texts=LocalAppContext.current
@@ -207,6 +211,8 @@ internal fun recoveryMessage(context: android.content.Context,kind: RecoveryKind
     RecoveryKind.NETWORK -> R.string.feature_error_network
     RecoveryKind.STORAGE -> R.string.feature_error_storage
     RecoveryKind.PERMISSION -> R.string.feature_error_permission
+    RecoveryKind.OUTPUT -> R.string.feature_error_output
+    RecoveryKind.OUTPUT_DESTINATION -> R.string.feature_error_output_destination
     RecoveryKind.UNSUPPORTED -> R.string.feature_error_unsupported
     RecoveryKind.CONVERSION -> R.string.feature_error_conversion
     else -> R.string.feature_error_engine

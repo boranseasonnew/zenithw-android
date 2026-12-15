@@ -18,7 +18,6 @@ class SquareCover(private val context: Context) {
     private val ffmpeg=File(native,"libffmpeg.so")
     private val ffprobe=File(native,"libffprobe.so")
     private val supported=setOf("mp3","m4a","mp4","flac","mkv","mov")
-    private val media=supported+setOf("opus","ogg","webm","wav")
     private val base=listOf("-hide_banner","-loglevel","error","-nostdin","-y")
     private fun cover(stream: JSONObject): Boolean = stream.optJSONObject("disposition")?.optInt("attached_pic")==1 ||
         (stream.optString("codec_type")=="attachment" && stream.optJSONObject("tags")?.let {
@@ -34,11 +33,11 @@ class SquareCover(private val context: Context) {
         .joinToString("|") { stream.optString(it) }
     private suspend fun probe(file: File)=JSONObject(command(ffprobe,listOf("-v","error","-show_streams","-show_chapters","-show_format","-of","json",file.absolutePath),15000))
 
-    suspend fun applyTo(directory: File,jobId: String): List<String> {
+    suspend fun applyTo(directory: File,jobId: String,excludedNames: Set<String> = emptySet()): List<String> {
         val notes=mutableListOf<String>()
         val root=directory.canonicalFile
         if(!ffmpeg.canExecute() || !ffprobe.canExecute()) return listOf("Kare kapak doğrulama aracı bulunamadı; asıl medya dosyası korundu.")
-        val files=root.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() in media && !it.name.startsWith('.') }
+        val files=DownloadPolicy.publicOutputFiles(root, excludedNames).filter { DownloadPolicy.isMediaOutput(it.name) }
         for(file in files) {
             coroutineContext.ensureActive()
             if(file.extension.lowercase() !in supported) {

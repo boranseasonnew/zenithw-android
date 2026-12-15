@@ -1,6 +1,7 @@
 package space.zenithw.app
 
 import android.content.Context
+import android.os.SystemClock
 import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -10,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.ensureActive
@@ -22,19 +24,26 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import space.zenithw.app.MetadataSnapshotPolicy.Miss
 
 data class EngineStatus(val ready: Boolean=false, val updating: Boolean=false,
     val label: String="Motor hazırlanıyor", val version: String="", val warning: String?=null)
+
+private const val FINAL_OUTPUT_PREFIX = "ZENITHW_FINAL_OUTPUT\t"
+private const val MERGE_INPUT_PREFIX = "ZENITHW_MERGE_INPUTS\t"
 
 class DownloadEngine(private val context: Context, private val store: LocalStore, private val vault: CookieVault, private val updateHttp: EngineHttp=EngineHttp()) {
     private val gate=Mutex()
     private val updateGate=Mutex()
     private val inspectionGate=Mutex()
+    private val ffmpegGate = Mutex()
+    @Volatile private var ffmpegReady = false
     private val metadataRuntime=MetadataRuntime(context)
     private val basicPreview=BasicPreviewFetcher()
     private var activeProcesses=0
@@ -50,16 +59,30 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
         val sessionUserAgent: String,
         val engineVersion: String,
     )
+    private data class Snapshot(val json: String, val created: Long, val linkExpirySeconds: Long = 0) {
+        fun staleReason() = MetadataSnapshotPolicy.staleReason(
+            SystemClock.elapsedRealtime() - created, linkExpirySeconds, System.currentTimeMillis() / 1000,
+        )
+    }
+
     private data class CachedPreview(
         val created: Long,
         val preview: MediaPreview,
-        val json: String?,
-        val linkExpirySeconds: Long,
+        val snapshot: Snapshot?,
+        val missingSnapshot: Miss? = null,
     )
+
+    private data class SnapshotLookup(val snapshot: Snapshot? = null, val miss: Miss? = null)
+    private class ActiveInspection(val owner: Job?, val deadline: Long) {
+        val finished = CompletableDeferred<Unit>()
+    }
     private data class CachedCollection(val created: Long,val entries: List<PlaylistEntry>)
     private val previews=linkedMapOf<PreviewCacheKey,CachedPreview>()
     private val collections=linkedMapOf<PreviewCacheKey,CachedCollection>()
-    private val activeInspections = ConcurrentHashMap<PreviewRequest, CompletableDeferred<Unit>>()
+    private val evictedPreviewHashes = linkedSetOf<Int>()
+    private val invalidatedRequestReasons = linkedMapOf<Int, Miss>()
+    private val activeInspections = ConcurrentHashMap<PreviewCacheKey, ActiveInspection>()
+    private val metadataWarming = AtomicBoolean(false)
     private var initialized=false
     private val mutableStatus=MutableStateFlow(EngineStatus())
     val status=mutableStatus.asStateFlow()
@@ -94,42 +117,99 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
         }
     }
 
-    private fun reusableSnapshot(request: PreviewRequest): String? = cached(cacheKey(request))?.let { entry ->
-        val age = android.os.SystemClock.elapsedRealtime() - entry.created
-        entry.json?.takeIf {
-            MetadataSnapshotPolicy.fresh(age, entry.linkExpirySeconds, System.currentTimeMillis() / 1000)
+    private fun reusableSnapshot(key: PreviewCacheKey): SnapshotLookup = synchronized(previews) {
+        val entry = previews[key]
+        if (entry != null) {
+            val age = SystemClock.elapsedRealtime() - entry.created
+            if (age !in 0 until MetadataSnapshotPolicy.PREVIEW_TTL_MS)
+                return@synchronized SnapshotLookup(miss = Miss.PREVIEW_EXPIRED)
+            val snapshot = entry.snapshot ?: return@synchronized SnapshotLookup(miss = entry.missingSnapshot ?: Miss.UNAVAILABLE)
+            val stale = snapshot.staleReason()
+            return@synchronized if (stale == null) SnapshotLookup(snapshot = snapshot) else SnapshotLookup(miss = stale)
         }
+        val related = previews.keys.lastOrNull { it.request == key.request }
+            ?: previews.keys.lastOrNull { it.request.url == key.request.url }
+        val miss = when {
+            key.hashCode() in evictedPreviewHashes -> Miss.EVICTED
+            key.request.hashCode() in invalidatedRequestReasons -> invalidatedRequestReasons.getValue(key.request.hashCode())
+            related == null -> Miss.NOT_CACHED
+            related.request.cookieId != key.request.cookieId || related.sessionRevision != key.sessionRevision ||
+                related.sessionUserAgent != key.sessionUserAgent -> Miss.SESSION_CHANGED
+            related.engineVersion != key.engineVersion -> Miss.ENGINE_CHANGED
+            related.request.options != key.request.options -> Miss.OPTIONS_CHANGED
+            else -> Miss.NOT_CACHED
+        }
+        SnapshotLookup(miss = miss)
     }
 
-    private suspend fun cachedDownloadSnapshot(job: DownloadJob): String? {
-        if (job.options.playlist || job.options.customArguments.isNotBlank()) return null
+    private fun rememberMiss(hashes: MutableSet<Int>, hash: Int) {
+        hashes.remove(hash)
+        hashes.add(hash)
+        if (hashes.size > 16) hashes.remove(hashes.first())
+    }
+
+    private fun rememberInvalidation(request: PreviewRequest, reason: Miss) {
+        val hash = request.hashCode()
+        invalidatedRequestReasons.remove(hash)
+        invalidatedRequestReasons[hash] = reason
+        if (invalidatedRequestReasons.size > 16) invalidatedRequestReasons.remove(invalidatedRequestReasons.keys.first())
+    }
+
+    internal fun isInspectionInFlight(owner: Job): Boolean =
+        activeInspections.values.any { it.owner === owner }
+
+    private suspend fun cachedDownloadSnapshot(job: DownloadJob, trace: AnalysisTrace): Snapshot? {
+        val skip = when {
+            job.options.customArguments.isNotBlank() -> Miss.CUSTOM_COMMAND
+            job.options.playlist -> Miss.PLAYLIST
+            else -> null
+        }
+        if (skip != null) {
+            store.log("snapshot_cache outcome=bypassed reason=${skip.name.lowercase()}", job.id)
+            return null
+        }
         val request = previewRequest(job.url, job.options.cookieId, job.options)
-        val trace = AnalysisTrace(store, jobId = job.id)
-        var snapshot = reusableSnapshot(request)
-        if (snapshot == null) {
-            activeInspections[request]?.let { pending ->
-                trace.mark("metadata_wait")
-                withTimeoutOrNull(InspectionPolicy.totalTimeoutMillis(slow = true)) { pending.await() }
-                snapshot = reusableSnapshot(request)
+        val key = cacheKey(request)
+        var lookup = reusableSnapshot(key)
+        if (lookup.snapshot == null) {
+            activeInspections[key]?.let { pending ->
+                val started = SystemClock.elapsedRealtime()
+                trace.mark("metadata_wait_start")
+                val remaining = InspectionPolicy.downloadPreviewWaitMillis(pending.deadline, started)
+                val completed = pending.finished.isCompleted ||
+                    withTimeoutOrNull(remaining) {
+                        pending.finished.await()
+                        true
+                    } == true
+                val outcome = if (completed) "completed" else "continuing_direct"
+                val duration = SystemClock.elapsedRealtime() - started
+                trace.sample("metadata_wait", duration)
+                store.log("metadata_wait outcome=$outcome duration_ms=$duration", job.id)
+                lookup = reusableSnapshot(cacheKey(request))
             }
         }
-        trace.mark(if (snapshot == null) "cache_miss" else "cache_hit")
-        return snapshot
+        val miss = lookup.miss
+        trace.mark(if (miss == null) "cache_hit" else "cache_miss")
+        store.log(if (miss == null) "snapshot_cache outcome=hit" else "snapshot_cache outcome=miss reason=${miss.name.lowercase()}", job.id)
+        return lookup.snapshot
     }
 
-    private fun forgetDownloadSnapshot(job: DownloadJob) {
+    private fun forgetDownloadSnapshot(job: DownloadJob, rejected: Snapshot) {
         val request = previewRequest(job.url, job.options.cookieId, job.options)
         synchronized(previews) {
-            // Keep the harmless display data; only the rejected transfer URLs are stale.
-            previews.entries.filter { it.key.request == request }.forEach { entry ->
-                entry.setValue(entry.value.copy(json = null))
+            // Preserve the display preview and any newer snapshot fetched during this download.
+            previews.entries.filter { it.key.request == request && it.value.snapshot === rejected }.forEach { entry ->
+                entry.setValue(entry.value.copy(snapshot = null, missingSnapshot = Miss.TRANSFER_REJECTED))
             }
         }
     }
 
     internal fun invalidateSessionSnapshots(cookieId: String) {
         synchronized(previews) {
-            previews.keys.removeAll { it.request.cookieId == cookieId }
+            previews.keys.filter { it.request.cookieId == cookieId }.forEach {
+                rememberInvalidation(it.request, Miss.SESSION_CHANGED)
+                previews.remove(it)
+            }
             collections.keys.removeAll { it.request.cookieId == cookieId }
         }
     }
@@ -219,7 +299,11 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                 require(downloadedVersion==tag) { "UPDATE_VERSION: expected=$tag actual=$downloadedVersion" }
                 require(tag >= BundledEngine.VERSION) { "UPDATE_VERSION: $tag is older than bundled ${BundledEngine.VERSION}" }
                 metadataRuntime.close()
-                synchronized(previews) { previews.clear();collections.clear() }
+                synchronized(previews) {
+                    previews.keys.forEach { rememberInvalidation(it.request, Miss.ENGINE_CHANGED) }
+                    previews.clear()
+                    collections.clear()
+                }
                 require(staged.renameTo(destination)) { "UPDATE_INSTALL: cannot replace engine file" }
                 store.lastEngineVersion=version
                 store.lastEngineCheck=System.currentTimeMillis()
@@ -259,47 +343,74 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
         vault.temporaryFile(cookieId,directory)?.let { addOption("--cookies",it.absolutePath) }
     }
     suspend fun prepareMetadataRuntime() {
-        try { withEngine { withTimeout(10000) {
-            val trace=AnalysisTrace(store)
-            metadataRuntime.execute(null,onEvent={ event ->
-                if(event.optString("event")=="runtime_ready") metadataRuntimeReady(event,trace)
-            })
-        } } } catch(cancelled: CancellationException) { throw cancelled }
-        catch(_: Exception) { metadataRuntime.close() /* Retried on demand, no download impact. */ }
+        if (inspectionGate.isLocked || !metadataWarming.compareAndSet(false, true)) return
+        try {
+            withTimeoutOrNull(10_000) {
+                withEngine {
+                    val trace = AnalysisTrace(store)
+                    metadataRuntime.execute(null) { event -> metadataRuntimeEvent(event, trace) }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The next foreground inspection can start its own runtime.
+        } finally {
+            metadataWarming.set(false)
+        }
     }
-    private fun metadataRuntimeReady(event: JSONObject,trace: AnalysisTrace) {
-        trace.sample("python_import",event.optLong("import_ms"))
-        store.log("ENGINE metadata Python=${event.optString("python_version","unknown")} TLS=${event.optString("openssl_version","unknown")}")
+
+    private fun metadataRuntimeEvent(event: JSONObject, trace: AnalysisTrace) {
+        when (event.optString("event")) {
+            "runtime_process" -> {
+                trace.sample("python_queue", event.optLong("queue_ms"))
+                trace.sample("python_spawn", event.optLong("spawn_ms"))
+                when (event.optString("state")) {
+                    "reused" -> trace.mark("python_reused")
+                    "engine_changed" -> trace.mark("python_engine_changed")
+                    "idle_or_exited" -> trace.mark("python_idle_restart")
+                    else -> trace.mark("python_cold_start")
+                }
+            }
+            "runtime_probe" -> trace.sample("python_probe", event.optLong("duration_ms"))
+            "runtime_ready" -> {
+                trace.sample("python_import",event.optLong("import_ms"))
+                store.log("ENGINE metadata Python=${event.optString("python_version","unknown")} TLS=${event.optString("openssl_version","unknown")}")
+            }
+        }
     }
     suspend fun inspect(url: String,cookieId: String?,options: DownloadOptions=store.defaultOptions,slow: Boolean=false,
         onUpdate: (AnalysisState,MediaPreview?)->Unit={ _,_ -> },trace: AnalysisTrace?=null): MediaPreview {
-        val request = previewRequest(url, cookieId, options)
-        val pending = CompletableDeferred<Unit>()
-        val registered = activeInspections.putIfAbsent(request, pending) == null
+        val request = previewRequest(url, vault.idForUrl(cookieId, url), options)
+        val owner = coroutineContext[Job]
+        val budget = InspectionPolicy.totalTimeoutMillis(slow)
+        val deadline = SystemClock.elapsedRealtime() + budget
         return try {
-            withContext(Dispatchers.IO) { inspectPreview(request, options, slow, onUpdate, trace) }
-        } finally {
-            if (registered) {
-                pending.complete(Unit)
-                activeInspections.remove(request, pending)
+            withTimeout(budget) {
+                withContext(Dispatchers.IO) { inspectPreview(request, options, slow, onUpdate, trace, owner, deadline) }
             }
+        } catch (timeout: TimeoutCancellationException) {
+            coroutineContext.ensureActive()
+            throw java.io.IOException("Metadata request timed out", timeout)
         }
     }
 
     private suspend fun inspectPreview(request: PreviewRequest, options: DownloadOptions, slow: Boolean,
-        onUpdate: (AnalysisState, MediaPreview?) -> Unit, trace: AnalysisTrace?): MediaPreview {
+        onUpdate: (AnalysisState, MediaPreview?) -> Unit, trace: AnalysisTrace?, owner: Job?, deadline: Long): MediaPreview {
         val normalized = request.url
         val cookieId = request.cookieId
         val timing=trace ?: AnalysisTrace(store)
         timing.mark("metadata_start")
+        val queued = SystemClock.elapsedRealtime()
         // Serialize access and recheck the cache after waiting: duplicate callers
         // cannot start a second extractor for a completed/in-flight request.
         return inspectionGate.withLock {
+            timing.sample("metadata_lock_wait", SystemClock.elapsedRealtime() - queued)
             cached(cacheKey(request))?.let {
-                timing.mark("cache_hit");timing.preview(it.preview);timing.mark("metadata_ready");timing.mark("metadata_total");onUpdate(AnalysisState.Ready,it.preview)
+                timing.mark("preview_cache_hit");timing.mark("cache_hit");timing.preview(it.preview);timing.mark("metadata_ready");timing.mark("metadata_total");onUpdate(AnalysisState.Ready,it.preview)
                 return@withLock it.preview
             }
-            timing.mark("cache_miss")
+            timing.mark("preview_cache_miss");timing.mark("cache_miss")
             coroutineScope {
                 val basicReady=AtomicBoolean(false)
                 val hint=launch {
@@ -313,26 +424,30 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                     timing.mark("engine_ready");onUpdate(if(basicReady.get()) AnalysisState.FetchingFormats else AnalysisState.FetchingMetadata,null)
                     val identity=cacheKey(request)
                     val directory=File(context.cacheDir,"inspect-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+                    val listLink=PreviewPolicy.isPlaylistOnly(normalized)
+                    val pending = ActiveInspection(owner, deadline)
                     try {
-                        val listLink=PreviewPolicy.isPlaylistOnly(normalized)
                         val command=metadataRequest(cookieId,options,directory,slow,listLink,1)
                         store.log("INSPECT session=${if(cookieId==null) "none" else "selected"}")
                         val snapshot=File(directory,"source-info.json")
-                        val result=try { withTimeout(InspectionPolicy.totalTimeoutMillis(slow)) {
-                            metadataRuntime.execute(command,normalized,snapshot) { event ->
-                                when(event.optString("event")) {
-                                    "runtime_process" -> { timing.sample("python_spawn",event.optLong("spawn_ms"));if(event.optBoolean("reused")) timing.sample("python_import",0) }
-                                    "runtime_ready" -> metadataRuntimeReady(event,timing)
-                                    "extracting" -> {
-                                        timing.sample("ydl_object",event.optLong("construct_ms"));timing.mark("extractor_started")
-                                        store.log("INSPECT handlers=${event.optJSONArray("handlers") ?: "[]"}")
+                        val result=metadataRuntime.execute(command,normalized,snapshot) { event ->
+                            when(event.optString("event")) {
+                                "runtime_process" -> {
+                                    if (!listLink) activeInspections.compute(identity) { _, current ->
+                                        if (pending.finished.isCompleted) current else pending
                                     }
-                                    "network" -> timing.sample("http_headers",event.optLong("headers_ms"))
-                                    "js_challenge" -> timing.mark("js_challenge")
-                                    "error" -> timing.sample("extraction_error",event.optLong("elapsed_ms"))
+                                    metadataRuntimeEvent(event, timing)
                                 }
+                                "runtime_probe", "runtime_ready" -> metadataRuntimeEvent(event,timing)
+                                "extracting" -> {
+                                    timing.sample("ydl_object",event.optLong("construct_ms"));timing.mark("extractor_started")
+                                    store.log("INSPECT handlers=${event.optJSONArray("handlers") ?: "[]"}")
+                                }
+                                "network" -> timing.sample("http_headers",event.optLong("headers_ms"))
+                                "js_challenge" -> timing.mark("js_challenge")
+                                "error" -> timing.sample("extraction_error",event.optLong("elapsed_ms"))
                             }
-                        } } catch(timeout: TimeoutCancellationException) { throw java.io.IOException("Metadata request timed out",timeout) }
+                        }
                         coroutineContext.ensureActive()
                         hint.cancel()
                         val json=result.getJSONObject("info")
@@ -341,67 +456,126 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                         timing.sample("serialization",result.optLong("serialize_ms"))
                         timing.preview(preview);timing.mark("metadata_ready");timing.mark("metadata_total")
                         store.log("INSPECT requests=${result.optInt("network_count")} headers_ms=${result.optLong("network_headers_ms")} metadata_worker=true")
-                        synchronized(previews) {
-                            while(previews.size>=8) previews.remove(previews.keys.first())
-                            if(identity==cacheKey(request)) {
-                                val serialized=snapshot.takeIf { !json.has("entries") && it.isFile && it.length()<=4*1024*1024 }?.readText()
-                                while(previews.isNotEmpty() && previews.values.sumOf { it.json?.length ?: 0 }+(serialized?.length ?: 0)>8*1024*1024)
-                                    previews.remove(previews.keys.first())
-                                previews[identity]=CachedPreview(android.os.SystemClock.elapsedRealtime(),preview,serialized,result.optLong("link_expiry_seconds"))
+                        val currentIdentity = cacheKey(request)
+                        if (identity == currentIdentity) {
+                            val serialized = snapshot.takeIf {
+                                !json.has("entries") && it.isFile && it.length() in 1L..4L*1024*1024
+                            }?.readText()
+                            val missing = when (result.optString("snapshot_status")) {
+                                "collection" -> Miss.COLLECTION
+                                "live" -> Miss.LIVE
+                                "too_large" -> Miss.TOO_LARGE
+                                else -> Miss.UNAVAILABLE
+                            }
+                            val created = SystemClock.elapsedRealtime()
+                            coroutineContext.ensureActive()
+                            synchronized(previews) {
+                                if (identity != cacheKey(request)) return@synchronized
+                                while(previews.isNotEmpty() && (previews.size >= 8 ||
+                                            previews.values.sumOf { it.snapshot?.json?.length ?: 0 } + (serialized?.length ?: 0) > 8*1024*1024)) {
+                                    val evicted = previews.keys.first()
+                                    rememberMiss(evictedPreviewHashes, evicted.hashCode())
+                                    previews.remove(evicted)
+                                }
+                                invalidatedRequestReasons.remove(request.hashCode())
+                                val ready = serialized?.let { Snapshot(it, created, result.optLong("link_expiry_seconds")) }
+                                previews[identity] = CachedPreview(created, preview, ready, missing.takeIf { ready == null })
                             }
                         }
                         onUpdate(AnalysisState.Ready,preview)
                         preview
-                    } finally { directory.deleteRecursively() }
+                    } finally {
+                        pending.finished.complete(Unit)
+                        activeInspections.remove(identity, pending)
+                        directory.deleteRecursively()
+                    }
                 } } finally { hint.cancel() }
             }
         }
     }
-    suspend fun playlist(url: String,cookieId: String?,options: DownloadOptions=store.defaultOptions): List<PlaylistEntry> = withContext(Dispatchers.IO) {
-        inspectionGate.withLock {
-            val selection = previewRequest(url, cookieId, options)
-            val key=cacheKey(selection)
-            synchronized(previews) { collections[key]?.takeIf { android.os.SystemClock.elapsedRealtime()-it.created<90000 } }?.let {
-                return@withContext it.entries
-            }
-            withEngine {
-                val identity=cacheKey(selection)
-                val directory=File(context.cacheDir,"playlist-${java.util.UUID.randomUUID()}").apply { mkdirs() }
-                try {
-                    val request=metadataRequest(cookieId,options,directory,true,true,200)
-                    val response=try { withTimeout(90000) {
-                        metadataRuntime.execute(request,normalizeUrl(url),File(directory,"source-info.json"))
-                    } } catch(timeout: TimeoutCancellationException) { throw java.io.IOException("Playlist request timed out after 90 seconds",timeout) }
-                    coroutineContext.ensureActive()
-                    val entries=playlistEntries(response.getJSONObject("info"),url)
-                    synchronized(previews) {
-                        if(identity==cacheKey(selection)) {
-                            while(collections.size>=8) collections.remove(collections.keys.first())
-                            collections[identity]=CachedCollection(android.os.SystemClock.elapsedRealtime(),entries)
+    suspend fun playlist(url: String,cookieId: String?,options: DownloadOptions=store.defaultOptions): List<PlaylistEntry> =
+        withContext(Dispatchers.IO) {
+            val trace = AnalysisTrace(store)
+            val queued = SystemClock.elapsedRealtime()
+            try {
+                withTimeout(InspectionPolicy.totalTimeoutMillis(slow = true)) {
+                    inspectionGate.withLock {
+                        trace.sample("playlist_lock_wait", SystemClock.elapsedRealtime() - queued)
+                        val selection = previewRequest(url, vault.idForUrl(cookieId, url), options)
+                        val key = cacheKey(selection)
+                        synchronized(previews) {
+                            collections[key]?.takeIf { SystemClock.elapsedRealtime() - it.created < 90_000 }
+                        }?.let { return@withLock it.entries }
+                        withEngine {
+                            val identity = cacheKey(selection)
+                            val directory = File(context.cacheDir, "playlist-${java.util.UUID.randomUUID()}").apply { mkdirs() }
+                            try {
+                                val request = metadataRequest(selection.cookieId, options, directory, true, true, 200)
+                                val response = metadataRuntime.execute(request, selection.url, File(directory, "source-info.json")) {
+                                    metadataRuntimeEvent(it, trace)
+                                }
+                                coroutineContext.ensureActive()
+                                val entries = playlistEntries(response.getJSONObject("info"), url)
+                                if (identity == cacheKey(selection)) synchronized(previews) {
+                                    while (collections.size >= 8) collections.remove(collections.keys.first())
+                                    collections[identity] = CachedCollection(SystemClock.elapsedRealtime(), entries)
+                                }
+                                entries
+                            } finally {
+                                directory.deleteRecursively()
+                            }
                         }
                     }
-                    entries
-                } finally { directory.deleteRecursively() }
+                }
+            } catch (timeout: TimeoutCancellationException) {
+                coroutineContext.ensureActive()
+                throw java.io.IOException("Playlist request timed out after 90 seconds", timeout)
+            }
+        }
+    suspend fun download(job: DownloadJob, directory: File, started: ()->Unit,
+                         progress: (Float,Long,String)->Unit): DownloadOutcome {
+        val trace = AnalysisTrace(store, jobId = job.id)
+        return withEngine {
+            val scoped = job.copy(options = job.options.copy(cookieId = vault.idForUrl(job.options.cookieId, job.url)))
+            downloadReady(scoped, directory, started, progress, trace)
+        }
+    }
+
+    internal suspend fun prepareDownloadTools() {
+        if (ffmpegReady) return
+        withContext(Dispatchers.IO) {
+            ffmpegGate.withLock {
+                if (!ffmpegReady) {
+                    FFmpeg.getInstance().init(context)
+                    ffmpegReady = true
+                }
             }
         }
     }
-    suspend fun download(job: DownloadJob, directory: File, started: ()->Unit,
-                         progress: (Float,Long,String)->Unit): DownloadOutcome = withEngine {
+
+    private suspend fun downloadReady(job: DownloadJob, directory: File, started: ()->Unit,
+        progress: (Float,Long,String)->Unit, trace: AnalysisTrace): DownloadOutcome {
+        trace.mark("download_engine_ready")
         started()
         progress(0f,-1,"ZenithWPreparing")
-        withContext(Dispatchers.IO) { FFmpeg.getInstance().init(context) }
+        val ffmpegStarted = SystemClock.elapsedRealtime()
+        prepareDownloadTools()
+        trace.sample("ffmpeg_init", SystemClock.elapsedRealtime() - ffmpegStarted)
         val notes=mutableListOf<String>()
         val plan=DownloadPolicy.thumbnailPlan(job.options.mode.name,job.options.container,
             job.options.audioFormat,job.options.embedThumbnail,job.options.downloadThumbnail,job.options.thumbnailFormat)
         if(job.options.customArguments.isBlank()) plan.note?.let { notes.add(it) }
         val options = job.options
+        val sessionStarted = SystemClock.elapsedRealtime()
         val session = vault.identity(options.cookieId)
         val cookie = vault.temporaryFile(options.cookieId, directory)
+        trace.sample("download_session_prepare", SystemClock.elapsedRealtime() - sessionStarted)
         val managed = options.customArguments.isBlank()
         val optionalSubtitles = managed && options.mode != MediaMode.SUBTITLES && (options.subtitles || options.autoSubtitles)
         try {
             var useAria=job.options.useAria2 && job.options.mode!=MediaMode.SUBTITLES
             if(useAria) {
+                val ariaStarted = SystemClock.elapsedRealtime()
                 try {
                     Aria2c.getInstance().init(context)
                     require(File(context.applicationInfo.nativeLibraryDir,"libaria2c.so").canExecute())
@@ -410,9 +584,35 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                 catch(e: Exception) {
                     useAria=false
                     notes.add("Aria2c hazırlanamadı; normal indirme motoru kullanıldı.")
+                } finally {
+                    trace.sample("aria_init", SystemClock.elapsedRealtime() - ariaStarted)
                 }
             }
-            var metadata = if (managed && !options.playlist) cachedDownloadSnapshot(job) else null
+            var metadata = cachedDownloadSnapshot(job, trace)
+            val mergeInputs = linkedSetOf<String>()
+            val finalInputs = linkedMapOf<String, Set<String>>()
+            val root = directory.canonicalFile
+            fun fileName(path: String): String? {
+                val file = File(path)
+                return file.name.takeIf { file.isAbsolute && file.parentFile?.canonicalFile == root }
+            }
+            fun recordOutputEvidence(line: String): Boolean {
+                val isFinal = line.startsWith(FINAL_OUTPUT_PREFIX)
+                if (!isFinal && !line.startsWith(MERGE_INPUT_PREFIX)) return false
+                runCatching {
+                    val fields = line.substringAfter('\t').split('\t', limit = 2)
+                    val names = JSONArray(fields.last()).let { inputs ->
+                        (0 until inputs.length()).mapNotNullTo(mutableSetOf()) { fileName(inputs.getString(it)) }
+                    }
+                    mergeInputs.addAll(names)
+                    if (isFinal && fields.size == 2) {
+                        val name = fileName(JSONArray("[${fields.first()}]").getString(0))
+                        if (name != null) finalInputs[name] = finalInputs[name].orEmpty() + names
+                    }
+                }
+                return true
+            }
+            var attemptNumber = 0
             val fallbackMarker = File(directory, ".subtitle-fallback")
             val priorSubtitleStatus = fallbackMarker.takeIf { optionalSubtitles && it.isFile && it.length() in 1L..16L }
                 ?.readText()?.toIntOrNull()
@@ -423,15 +623,24 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
             suspend fun execute(aria: Boolean): com.yausername.youtubedl_android.YoutubeDLResponse {
                 if (vault.identity(options.cookieId)?.revision != session?.revision) throw CookieSessionException()
                 val tracker = DownloadProgress()
-                val attemptStarted = android.os.SystemClock.elapsedRealtime()
+                val attempt = ++attemptNumber
+                val attemptStarted = SystemClock.elapsedRealtime()
                 var subtitleStarted: Long? = null
+                var metadataReadyAt: Long? = null
+                var transferStartedAt: Long? = null
+                var lastTransferProgressAt: Long? = null
+                var firstOutput = true
                 var subtitleProcessing = false
                 var transferReady = false
                 var mediaStarted = false
                 var jsChallenge = false
                 fun stage(name: String, detail: String = "") {
                     val elapsed = android.os.SystemClock.elapsedRealtime() - attemptStarted
-                    store.log("$name elapsed_ms=$elapsed$detail", job.id)
+                    store.log("$name attempt=$attempt elapsed_ms=$elapsed$detail", job.id)
+                }
+                metadata?.staleReason()?.let { stale ->
+                    metadata = null
+                    stage("snapshot_discarded", " reason=${stale.name.lowercase()}")
                 }
                 val snapshot = metadata?.let { File(directory, ".source-info.json") }
                 val captured = if (snapshot == null && optionalSubtitles && withSubtitles && !options.playlist)
@@ -441,21 +650,33 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                     if (snapshot != null) {
                         // yt-dlp otherwise re-extracts automatically on every DownloadError.
                         // Restore the page URL on each per-format copy in the video stage.
-                        val info = JSONObject(requireNotNull(metadata))
+                        val info = JSONObject(requireNotNull(metadata).json)
                         val page = info.optString("webpage_url")
                         if (page.isNotBlank()) info.put("zenith_page", page)
                         info.remove("webpage_url")
                         snapshot.writeText(info.toString())
                     }
-                    stage("metadata_start", if (snapshot == null) " source=extract" else " source=cache")
+                    val command = request(job, directory, cookie, aria, snapshot, withSubtitles, captured)
+                    stage("download_command_ready")
                     return runInterruptible(Dispatchers.IO) {
-                        YoutubeDL.getInstance().execute(request(job, directory, cookie, aria, snapshot, withSubtitles, captured),
-                            processId = job.id, redirectErrorStream = false, callback = { _, _, line ->
+                        val processStarted = SystemClock.elapsedRealtime()
+                        stage("metadata_start", if (snapshot == null) " source=extract" else " source=cache")
+                        YoutubeDL.getInstance().execute(command, processId = job.id, redirectErrorStream = false,
+                            callback = output@{ _, _, line ->
+                                if (firstOutput) {
+                                    firstOutput = false
+                                    stage("download_first_stdout", " process_ms=${SystemClock.elapsedRealtime() - processStarted}")
+                                }
+                                if (recordOutputEvidence(line)) return@output
                                 if (!jsChallenge && (line.contains("[jsc:") || line.contains("[jsc]"))) {
                                     jsChallenge = true
                                     stage("js_challenge")
                                 }
-                                if (line == "ZenithWMetadataReady") stage("metadata_ready")
+                                if (line == "ZenithWMetadataReady" && metadataReadyAt == null) {
+                                    val readyAt = SystemClock.elapsedRealtime()
+                                    metadataReadyAt = readyAt
+                                    stage("metadata_ready", " process_ms=${readyAt - processStarted}")
+                                }
                                 if (line.startsWith("[info] Writing video subtitles to:")) {
                                     if (subtitleStarted == null) subtitleStarted = android.os.SystemClock.elapsedRealtime()
                                     stage("subtitle_fetch", " state=start")
@@ -481,9 +702,14 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                                     if (!mediaStarted && transferReady &&
                                         (line.startsWith("[download] Destination:") || line.startsWith("ZENITHW_PROGRESS\t"))) {
                                         mediaStarted = true
-                                        stage("media_transfer_start")
+                                        val transferAt = SystemClock.elapsedRealtime()
+                                        transferStartedAt = transferAt
+                                        val afterMetadata = metadataReadyAt?.let { " after_metadata_ms=${transferAt - it}" }.orEmpty()
+                                        stage("media_transfer_start", afterMetadata)
                                     }
-                                    if (line != "ZenithWMetadataReady") store.log(line, job.id)
+                                    if (mediaStarted && line.startsWith("ZENITHW_PROGRESS\t"))
+                                        lastTransferProgressAt = SystemClock.elapsedRealtime()
+                                    if (line != "ZenithWMetadataReady" && !line.startsWith("ZENITHW_")) store.log(line, job.id)
                                 }
                                 tracker.accept(line)?.let { progress(it.percent, it.eta, it.line) }
                             })
@@ -512,12 +738,17 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                             val source = JSONObject(captured.readText())
                             val hasMedia = source.optString("url").startsWith("http") || (source.optJSONArray("formats")?.length() ?: 0) > 0
                             source.takeIf { hasMedia && it.optString("_type", "video") == "video" && !it.has("entries") }
-                                ?.toString()
+                                ?.let { Snapshot(it.toString(), SystemClock.elapsedRealtime()) }
                         }.getOrNull()
                         if (metadata != null) stage("cache_hit", " source=current_attempt")
                     }
                     throw DownloadFailureException(classified, message, error)
                 } finally {
+                    val transferEnd = lastTransferProgressAt
+                    val transferStart = transferStartedAt
+                    if (transferStart != null && transferEnd != null)
+                        stage("media_transfer_progress_end", " observed_transfer_ms=${transferEnd - transferStart}")
+                    stage("download_attempt_end")
                     snapshot?.delete()
                     captured?.delete()
                 }
@@ -540,8 +771,8 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                         continue
                     }
                     if (metadata != null && !refreshed && failure.kind == RecoveryKind.FORBIDDEN && failure.httpStatus in setOf(403, 410)) {
+                        metadata?.let { forgetDownloadSnapshot(job, it) }
                         metadata = null
-                        forgetDownloadSnapshot(job)
                         refreshed = true
                         store.log("retry_reason kind=FORBIDDEN code=${failure.code} strategy=refresh_snapshot", job.id)
                         progress(0f,-1,"ZenithWRefreshing");continue
@@ -556,18 +787,25 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
             }
             val output = response.out + "\n" + response.err
             response.err.lineSequence().filter(String::isNotBlank).take(100).forEach { store.log(it,job.id) }
-            val hasExpectedOutput = directory.listFiles().orEmpty().any {
-                it.isFile && it.length() > 0 && DownloadPolicy.isExpectedOutput(it.name, options.mode.name, !managed)
+            val localProcessing = SystemClock.elapsedRealtime()
+            // The completed stdout also covers a marker missed by the progress callback.
+            response.out.lineSequence().forEach { recordOutputEvidence(it) }
+            val keepOriginal = DownloadPolicy.keepOriginalOutputs(
+                options.keepOriginal, if (managed) emptyList() else parseCustomArguments(options.customArguments)
+            )
+            val evidence = DownloadPolicy.outputEvidence(directory, mergeInputs, finalInputs, keepOriginal)
+            val hasExpectedOutput = DownloadPolicy.normalizeOutputs(directory, evidence.finalNames, evidence.excludedNames).any {
+                DownloadPolicy.isExpectedOutput(it.name, options.mode.name, !managed)
             }
             if (DownloadPolicy.archiveSkipped(output) && !hasExpectedOutput)
-                return@withEngine DownloadOutcome(notes.distinct(),archiveSkipped=true)
+                return DownloadOutcome(notes.distinct(),archiveSkipped=true)
             if (!hasExpectedOutput && options.mode == MediaMode.SUBTITLES && managed) {
                 throw DownloadFailureException(RecoveryFailure(RecoveryKind.SUBTITLE), "NO_SUBTITLE_OUTPUT")
             }
-            check(hasExpectedOutput) { "No output files" }
+            if (!hasExpectedOutput) throw DownloadFailureException(RecoveryFailure(RecoveryKind.OUTPUT), "No output files")
             if (optionalSubtitles) DownloadPolicy.subtitleWarning(output)?.let { notes.add(it) }
             if(job.options.mergeClips && job.options.clipRanges.size>1 && job.options.customArguments.isBlank()) {
-                try { LocalMediaTools(context).mergeClips(directory,job.options.mode) }
+                try { LocalMediaTools(context).mergeClips(directory, job.options.mode, evidence.excludedNames) }
                 catch(cancelled: CancellationException) { throw cancelled }
                 catch(e: Exception) { notes.add(AppLanguage.context(context).getString(R.string.feature_merge_failed)) }
             }
@@ -575,9 +813,10 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
             DownloadPolicy.thumbnailWarning(response.out+"\n"+response.err)?.let { notes.add(it) }
             if(job.options.customArguments.isBlank() && job.options.embedThumbnail && job.options.mode!=MediaMode.SUBTITLES) {
                 progress(-1f,-1,"ZenithWSquareCover")
-                notes.addAll(SquareCover(context).applyTo(directory,job.id))
+                notes.addAll(SquareCover(context).applyTo(directory, job.id, evidence.excludedNames))
             }
-            DownloadOutcome(notes.distinct())
+            trace.sample("download_local_processing", SystemClock.elapsedRealtime() - localProcessing)
+            return DownloadOutcome(notes.distinct(), excludedOutputNames = evidence.excludedNames)
         } finally { cookie?.delete(); cancel(job.id) }
     }
     private fun ariaCertificate()=File(context.noBackupFilesDir,"youtubedl-android/packages/python/usr/etc/tls/cert.pem")
@@ -614,6 +853,8 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
         r.addOption("--progress-template",DownloadProgress.POST)
         r.addOption("--print",DownloadProgress.PLAN)
         if (o.customArguments.isBlank()) r.addOption("--print", "pre_process:ZenithWMetadataReady")
+        r.addOption("--print", "post_process:$MERGE_INPUT_PREFIX%(requested_formats.:.filepath)j")
+        r.addOption("--print", "after_move:$FINAL_OUTPUT_PREFIX%(filepath)j\t%(requested_formats.:.filepath)j")
         r.addOption("--print","before_dl:ZenithWMetadata:%(.{title,thumbnail,thumbnails,duration})j")
         // --print otherwise implies quiet mode, whose progress screen is stderr.
         // The 0.18.1 wrapper forwards every stdout line to our callback; keep
@@ -670,7 +911,9 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                 val codec=when(o.codec) { "h264"->"[vcodec^=avc]";"av1"->"[vcodec^=av01]";"vp9"->"[vcodec^=vp9]"; else->"" }
                 r.addOption("-f",o.selectedFormat.ifBlank { "bv*$height$codec+ba/b$height" })
                 require(o.container in listOf("mp4","mkv","webm"))
-                r.addOption("--merge-output-format",if(o.container=="webm") "mkv" else o.container)
+                // Prefer a stream-copy WebM merge when the selected codecs allow it.
+                // MKV keeps incompatible tracks available for the conversion below.
+                r.addOption("--merge-output-format",if(o.container=="webm") "webm/mkv" else o.container)
                 // Merge format alone is ignored for a single combined video/audio stream.
                 r.addOption(if(o.container=="webm") "--recode-video" else "--remux-video",o.container)
             }

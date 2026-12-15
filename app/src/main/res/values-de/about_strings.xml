@@ -5,8 +5,8 @@
     <string name="about_intro">Dein eigener Platz für Medien. Lade Videos und Audio auf dein Gerät, organisiere sie und bewahre sie auf.</string>
     <string name="about_creator">Von boranseason entwickelt.</string>
     <string name="about_updates_title">App-Updates</string>
-    <string name="about_updates_detail">Tippe auf diese Schaltfläche, um die neueste stabile Version auf der offiziellen GitHub-Releases-Seite zu prüfen. Die Prüfung startet weder einen Download noch eine Installation.</string>
-    <string name="about_check_updates">Nach Updates suchen</string>
+    <string name="about_updates_detail">Eine neuere stabile Version wird in der App heruntergeladen. Android fragt vor der Installation nach.</string>
+    <string name="about_check_updates">Update abrufen</string>
     <string name="about_checking">Versionen werden geprüft…</string>
     <string name="about_update_current">Derzeit keine Updates. Du verwendest die aktuelle Version.</string>
     <string name="about_update_ahead">Diese Version ist neuer als die zuletzt veröffentlichte stabile Version.</string>
@@ -28,4 +28,12 @@
     <string name="about_support_button">Über GitHub Sponsors unterstützen</string>
     <string name="about_website">ZenithW-Website</string>
     <string name="about_open_error">Der Link konnte nicht geöffnet werden. Prüfe, ob ein Webbrowser auf deinem Gerät aktiviert ist.</string>
+    <string name="about_download_update_progress">Update wird geladen · %1$d%%</string>
+    <string name="about_install_update">Update installieren</string>
+    <string name="about_install_permission">Erlaube in den Android-Einstellungen Installationen aus ZenithW.</string>
+    <string name="tool_remux_title">Remux</string>
+    <string name="tool_remux_summary">Container ändern und Streams behalten</string>
+    <string name="tool_convert_title">Konvertieren</string>
+    <string name="tool_convert_summary">Video, Audio und Untertitel umwandeln</string>
+    <string name="download_format_summary">Format und Qualität</string>
 </resources>

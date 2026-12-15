@@ -3,6 +3,7 @@ package space.zenithw.app
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
+import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -17,6 +18,64 @@ import java.util.UUID
 class DownloadRegressionTest {
     private val instrumentation get()=InstrumentationRegistry.getInstrumentation()
     private val app get()=instrumentation.targetContext.applicationContext as ZenithApplication
+
+    @Test fun pausedJobsReserveCapacityForTheWholeBatch() {
+        val paused = List(199) { index ->
+            DownloadJob(id = "pause-$index", url = "https://example.org/video", title = "Fixture", state = JobState.PAUSED)
+        }
+        assertTrue(DownloadWorker.hasQueueCapacity(paused, 1))
+        assertFalse(DownloadWorker.hasQueueCapacity(paused, 2))
+        val finished = paused.first().copy(id = "finished", state = JobState.COMPLETED)
+        assertTrue(DownloadWorker.hasQueueCapacity(paused + finished, 1))
+    }
+
+    @Test fun manualRetryEntersAtTheNewQueuePositionWithNoTransferSpeed() {
+        val failure = DownloadJob(url = "https://example.org/video", title = "Fixture",
+            state = JobState.FAILED, queueOrder = 1, createdAt = 1, speedBytes = 2048, priority = 1)
+        val waiting = failure.copy(state = JobState.QUEUED, queueOrder = 20, createdAt = 20)
+        val retry = failure.asQueuedRetry("replacement", 100)
+        assertEquals(JobState.QUEUED, retry.state)
+        assertEquals(100L, retry.queueOrder)
+        assertEquals(0L, retry.speedBytes)
+        assertEquals(waiting.priority, retry.priority)
+        assertTrue(waiting.queueOrder < retry.queueOrder)
+    }
+
+    @Test fun blankOutputDirectoryUsesTheNormalSaveLocation() {
+        assertNull(resolveOutputDirectory(app.contentResolver, ""))
+    }
+
+    @Test fun malformedOrUngrantedOutputDirectoryReportsAnAccessError() {
+        val ungrantedTree = DocumentsContract.buildTreeDocumentUri("space.zenithw.missing", "ungranted")
+        for (preference in listOf("file:///downloads", "content://space.zenithw.missing/document/ungranted", ungrantedTree.toString())) {
+            val error = runCatching { resolveOutputDirectory(app.contentResolver, preference) }.exceptionOrNull()
+            assertEquals(RecoveryKind.PERMISSION, (error as? DownloadFailureException)?.failure?.kind)
+        }
+    }
+
+    @Test fun selectedCookieProfileOnlyAppliesToMatchingHosts() {
+        val session = app.vault.capture("youtube.com", "zenith_fixture=1", "Zenith-Fixture-Agent")
+        try {
+            assertEquals(session.id, app.vault.idForUrl(session.id, "https://www.youtube.com/watch?v=fixture"))
+            assertEquals(session.id, app.vault.idForUrl(session.id, "https://youtu.be/fixture"))
+            assertNull(app.vault.idForUrl(session.id, "https://vimeo.com/123"))
+            assertNull(app.vault.idForUrl(session.id, "https://notyoutube.com/"))
+            assertNull(app.vault.idForUrl(session.id, "https://youtube.com.example.org/"))
+        } finally {
+            app.vault.remove(session.id)
+        }
+    }
+
+    @Test fun updateAssetUsesExactOfficialPathSizeAndDigest() {
+        val name = "Zenith-3.1.2-stable-arm64-v8a.apk"
+        val url = "${AppReleaseChecker.RELEASES_PAGE}/download/v3.1.2/$name"
+        val digest = "a".repeat(64)
+        val asset = org.json.JSONObject().put("size", 76_000_000).put("digest", "sha256:$digest")
+            .put("browser_download_url", url)
+        assertEquals(AppUpdateAsset(url, 76_000_000L, digest, "3.1.2"), AppReleaseChecker.releaseAsset("v3.1.2", "3.1.2", name, asset))
+        assertNull(AppReleaseChecker.releaseAsset("v3.1.2", "3.1.2", name,
+            asset.put("browser_download_url", "https://example.org/$name")))
+    }
 
     @Test fun selectedSessionIsIncludedDuringMetadataExtraction() {
         val profile=app.vault.capture("fixture-${UUID.randomUUID()}.example.org","session=fixture","Fixture browser/1.0")

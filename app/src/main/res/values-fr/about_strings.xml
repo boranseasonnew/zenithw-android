@@ -5,8 +5,8 @@
     <string name="about_intro">Ton espace pour les médias. Télécharge, organise et conserve vidéos et fichiers audio sur ton appareil.</string>
     <string name="about_creator">Créé par boranseason.</string>
     <string name="about_updates_title">Mises à jour de l’application</string>
-    <string name="about_updates_detail">Appuie sur ce bouton pour vérifier la dernière version stable sur la page officielle GitHub Releases. La vérification ne lance aucun téléchargement ni aucune installation.</string>
-    <string name="about_check_updates">Rechercher des mises à jour</string>
+    <string name="about_updates_detail">Une nouvelle version stable est téléchargée dans l’application. Android demande une confirmation avant l’installation.</string>
+    <string name="about_check_updates">Obtenir la mise à jour</string>
     <string name="about_checking">Vérification des versions…</string>
     <string name="about_update_current">Aucune mise à jour pour le moment. Tu utilises la version actuelle.</string>
     <string name="about_update_ahead">Cette version est plus récente que la dernière version stable publiée.</string>
@@ -28,4 +28,12 @@
     <string name="about_support_button">Soutenir avec GitHub Sponsors</string>
     <string name="about_website">Site web ZenithW</string>
     <string name="about_open_error">Impossible d’ouvrir le lien. Vérifie qu’un navigateur web est activé sur ton appareil.</string>
+    <string name="about_download_update_progress">Téléchargement · %1$d%%</string>
+    <string name="about_install_update">Installer la mise à jour</string>
+    <string name="about_install_permission">Autorise l’installation depuis ZenithW dans les paramètres Android.</string>
+    <string name="tool_remux_title">Remux</string>
+    <string name="tool_remux_summary">Changer de conteneur sans modifier les flux</string>
+    <string name="tool_convert_title">Convertir</string>
+    <string name="tool_convert_summary">Convertir la vidéo, l’audio et les sous-titres</string>
+    <string name="download_format_summary">Format et qualité</string>
 </resources>

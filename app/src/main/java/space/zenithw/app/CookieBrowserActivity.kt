@@ -18,7 +18,6 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,6 +26,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import space.zenithw.app.icons.OpenInNew
 
 class CookieBrowserActivity: ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
