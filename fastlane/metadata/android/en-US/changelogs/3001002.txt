@@ -1,0 +1,1 @@
+3.1.2: Simpler download panel, bulk links, faster metadata handoff and source-specific cookies. Adds image conversion and resizing, more compatible remux containers, and local official update downloads.

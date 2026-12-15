@@ -1,0 +1,1 @@
+3.1.2: Daha sade indirme penceresi, toplu bağlantı, daha hızlı metadata aktarımı ve kaynağa özel cookie. Görsel dönüştürme ve boyutlandırma, daha fazla uyumlu remux kapsayıcısı ve uygulama içinden resmî güncelleme indirme.

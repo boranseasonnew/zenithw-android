@@ -1,0 +1,3 @@
+<resources>
+    <string name="fdroid_engine_updates">此版本不会从外部下载引擎更新。引擎随 F-Droid 分发的应用版本一同更新。</string>
+</resources>

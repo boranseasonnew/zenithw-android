@@ -1,7 +1,7 @@
 ZenithW, desteklenen kaynaklardan video ve ses indirmek için cihazında yt-dlp ve FFmpeg kullanan ücretsiz, açık kaynaklı bir Android uygulamasıdır.
 
-Video kalitesi, ses formatı ve altyazı seçimi; indirme kuyruğu, oynatma listesi, isteğe bağlı SponsorBlock, proxy ve şifreli çerez oturumları sunar. Tercihler uygulama yeniden açıldığında korunur. Arayüz Türkçe, İngilizce, Almanca, Fransızca ve Rusçayı destekler.
+Kaynağın sunduğu video ve ses biçimlerini seç; kuyrukları ve oynatma listelerini yönet; altyazı ve isteğe bağlı SponsorBlock kullan. Yerel araçlarla görselleri dönüştürüp boyutlandırabilir, uyumlu medyayı remux edebilir, ses çıkarabilir, videoları kesebilir ve GIF ya da animasyonlu WebP oluşturabilirsin. Oturumlar ve cookie verileri Android Keystore ile korunur. Arayüz Türkçe, İngilizce, Almanca, Fransızca, Rusça, Vietnamca, Basitleştirilmiş Çince, Japonca, Azerbaycanca, Hintçe, Brezilya Portekizcesi ve İspanyolca dillerindedir.
 
-F-Droid sürümü birlikte gelen indirme motorunu kullanır. Harici stable ve nightly motor güncellemeleri kapalıdır; motor yeni uygulama sürümleriyle yenilenir. Ayrı uygulama kimliği sayesinde GitHub kararlı sürümüyle birlikte kurulabilir.
+F-Droid sürümü birlikte gelen indirme motorunu kullanır ve harici motor güncellemelerini indirmez. Motor, F-Droid üzerinden dağıtılan uygulama sürümleriyle güncellenir. Ayrı uygulama kimliği sayesinde GitHub stable sürümüyle birlikte kurulabilir.
 
-Yalnızca indirme ve kullanma hakkına sahip olduğun içerikler için kullan. Kaynak ve formatların kullanılabilirliği servisin erişim koşullarına bağlıdır.
+Uygulamada reklam, zorunlu hesap, Firebase veya Google Play Services bağımlılığı yoktur. İndirmeler cihazın ağını kullanır; yerel medya işlemleri cihazda kalır. Yalnızca indirme hakkına sahip olduğun içerikleri kullan. Kaynaklar ve biçimler servislerin erişim koşullarına bağlıdır.
