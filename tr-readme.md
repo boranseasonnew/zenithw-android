@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Son%20s%C3%BCr%C3%BCm" alt="Son sürüm"></a>
+  <a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/S%C3%BCr%C3%BCm-3.1.2-2563EB?style=flat-square" alt="Sürüm 3.1.2"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 7.0 ve üzeri">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
   <a href="https://github.com/boranseasonnew/zenithw-android/releases"><img src="https://img.shields.io/github/downloads/boranseasonnew/zenithw-android/total?style=flat-square&label=GitHub%20indirmeleri" alt="GitHub indirmeleri"></a>
@@ -19,13 +19,13 @@
 <p align="center"><sub>İndirme sayacı tüm GitHub yayınlarındaki dosya indirmelerini sayar; tekil kullanıcıları veya diğer mağazalardaki kurulumları göstermez.</sub></p>
 
 <p align="center">
-  <a href="https://github.com/boranseasonnew/zenithw-android/releases/latest">APK indir</a> ·
+  <a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2">APK indir</a> ·
   <a href="https://zenithw.space">Web sitesi</a> ·
   <a href="https://github.com/boranseasonnew/zenithw-android/issues">Sorun bildir</a> ·
   <a href="https://github.com/boranseasonnew/zenithw">Ana proje</a>
 </p>
 
-**README dilleri:** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**README dilleri:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -79,7 +79,13 @@ Araçlar, Android Storage Access Framework ve uygulamanın FFmpeg yetenekleriyle
 - Desteklenen ayar yedeklerini dışa aktar ve geri yükle. Hassas oturum bilgileri, parolalar, proxy kimlik bilgileri, şifreleme anahtarları ve Android klasör izinleri yedeğe dahil edilmez.
 - Temizlikten önce uygun özel geçici dosyaları Storage Guard ile incele.
 
-## Gizlilik ve sorumlu kullanım
+### 3.1.2 yenilikleri
+- Daha sade indirme penceresi ve toplu bağlantı girişi.
+- Görsel dönüştürme ve boyutlandırma; uyumlu remux için daha fazla kapsayıcı.
+- Daha hızlı metadata aktarımı ve kaynağa özel cookie kullanımı.
+- Güncelleme kontrolü resmî sürümü indirip Android kurulum ekranını açar.
+
+## Privacy ve sorumlu kullanım
 
 - ZenithW hesabı gerekmez.
 - Android uygulamasında reklam veya analytics SDK'sı bulunmaz; ücretli ZenithW bulut indirme hizmetine dayanmaz.
@@ -91,7 +97,7 @@ Yalnızca sahibi olduğun veya kaydetme iznine sahip olduğun içerikleri indir.
 
 ## İndirme ve kurulum
 
-1. [En güncel GitHub sürümünü](https://github.com/boranseasonnew/zenithw-android/releases/latest) aç.
+1. [En güncel GitHub sürümünü](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2) aç.
 2. Cihazının işlemci mimarisine uygun APK'yı indir.
 3. Yayındaki `SHA256SUMS.txt` dosyasındaki SHA-256 değerleriyle APK'yı doğrula.
 4. APK'yı kur. Android, dosyayı açtığın uygulama için bilinmeyen kaynaklardan yükleme izni isteyebilir.
@@ -106,9 +112,7 @@ Yalnızca sahibi olduğun veya kaydetme iznine sahip olduğun içerikleri indir.
 
 ## Diller
 
-Android uygulamasının arayüzü şu anda **Türkçe, İngilizce, Almanca, Fransızca ve Rusça** dillerini destekler.
-
-Bu depoda ayrıca sekiz yeni dilde README çevirisi bulunur. README'nin çevrilmiş olması, uygulama arayüzünün de o dili desteklediği anlamına gelmez. Özellikle **Azerbaycanca henüz uygulama içi dil değildir**; Azerbaycan Türkçesi konuşan kullanıcılar uygulama dilini **Türkçe** seçebilir.
+Uygulama arayüzü 12 dilde kullanılabilir: Türkçe, İngilizce, Almanca, Fransızca, Rusça, Vietnamca, Basitleştirilmiş Çince, Japonca, Azerbaycanca, Hintçe, Brezilya Portekizcesi ve İspanyolca. README çevirileri belge dilleridir.
 
 ## Kaynak koddan derleme
 

@@ -3,12 +3,12 @@
 <p align="center">Сохраняйте медиа. Без лишней сложности.<br>Открытый Android-загрузчик медиа и инструменты для локальной обработки файлов.</p>
 
 <p align="center">
-<a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Latest%20release" alt="Последний выпуск"></a>
+<a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F-3.1.2-2563EB?style=flat-square" alt="Версия 3.1.2"></a>
 <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android" alt="Android 7.0+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
 </p>
 
-**Языки README:** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**Языки README:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -26,13 +26,19 @@ ZenithW Android — нативное приложение для Android, соз
 - **Настройки:** профили загрузки, необязательные подсказки Smart Mode, шаблоны имён файлов, сеть и темы.
 - **Сессии:** импорт cookie в формате Netscape или сохранение сессии браузера. Данные сессий шифруются с помощью Android Keystore.
 
-## Конфиденциальность
+### Новое в версии 3.1.2
+- Более простой экран загрузки и добавление нескольких ссылок.
+- Конвертация и изменение размера изображений, больше контейнеров для совместимого remux.
+- Более быстрая передача метаданных и cookie только для нужного источника.
+- Проверка обновлений загружает официальный выпуск и открывает установщик Android.
+
+## Privacy
 
 Аккаунт ZenithW не требуется. В приложении нет рекламы и analytics SDK; оно не использует платный облачный сервис загрузки ZenithW. Загрузка идёт через сеть устройства, а локальная обработка выполняется на нём же. Не публикуйте cookie и данные сессий.
 
 ## Загрузка и установка
 
-Откройте [последний релиз GitHub](https://github.com/boranseasonnew/zenithw-android/releases/latest) и скачайте APK для архитектуры своего устройства. Требуется **Android 7.0 или новее (API 24+)**.
+Откройте [последний релиз GitHub](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2) и скачайте APK для архитектуры своего устройства. Требуется **Android 7.0 или новее (API 24+)**.
 
 - `arm64-v8a`: большинство современных телефонов и планшетов Android.
 - `armeabi-v7a`: совместимые 32-разрядные ARM-устройства.
@@ -42,7 +48,7 @@ ZenithW Android — нативное приложение для Android, соз
 
 ## Языки приложения
 
-Интерфейс приложения сейчас доступен на **турецком, английском, немецком, французском и русском** языках. Наличие этого README на русском не означает, что язык интерфейса приложения поддерживает все языки документации.
+Интерфейс приложения доступен на 12 языках: турецком, английском, немецком, французском, русском, вьетнамском, упрощённом китайском, японском, азербайджанском, хинди, бразильском португальском и испанском. Переводы README относятся к документации.
 
 ## Ограничения
 

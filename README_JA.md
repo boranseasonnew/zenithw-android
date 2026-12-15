@@ -3,12 +3,12 @@
 <p align="center">メディアを保存。シンプルに。<br>オープンソースの Android メディアダウンローダーとローカルメディアツール。</p>
 
 <p align="center">
-<a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Latest%20release" alt="最新リリース"></a>
+<a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/%E3%83%90%E3%83%BC%E3%82%B8%E3%83%A7%E3%83%B3-3.1.2-2563EB?style=flat-square" alt="バージョン 3.1.2"></a>
 <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android" alt="Android 7.0+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
 </p>
 
-**README の言語：** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**README の言語:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -26,13 +26,19 @@ ZenithW Android は **Kotlin と Jetpack Compose** で開発されたネイテ�
 - **設定：** ダウンロードプロファイル、任意の Smart Mode 提案、ファイル名、ネットワーク設定、テーマ。
 - **セッション：** Netscape 形式の Cookie をインポートするか、ブラウザーセッションを保存できます。セッション情報は Android Keystore で暗号化されます。
 
-## プライバシー
+### バージョン 3.1.2 の新機能
+- ダウンロード画面を整理し、複数リンクの入力に対応。
+- 画像変換・サイズ変更を追加し、互換 remux のコンテナを拡充。
+- メタデータの受け渡しを高速化し、Cookie を対象ソースに限定。
+- 更新確認から公式版をダウンロードし、Android インストーラーを開きます。
+
+## Privacy
 
 ZenithW アカウントは不要です。アプリに広告や analytics SDK は含まれておらず、有料の ZenithW クラウドダウンロードサービスにも依存しません。ダウンロードは端末の接続を使用し、ローカルメディア処理は端末内で行われます。Cookie とセッション情報は他人に共有しないでください。
 
 ## ダウンロードとインストール
 
-[最新の GitHub Release](https://github.com/boranseasonnew/zenithw-android/releases/latest) から端末に合った APK を取得してください。**Android 7.0 以降（API 24+）**が必要です。
+[最新の GitHub Release](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2) から端末に合った APK を取得してください。**Android 7.0 以降（API 24+）**が必要です。
 
 - `arm64-v8a`：ほとんどの最新 Android スマートフォン・タブレット。
 - `armeabi-v7a`：対応する 32 ビット ARM 端末。
@@ -42,7 +48,7 @@ Release に含まれる `SHA256SUMS.txt` で APK の SHA-256 を確認してく�
 
 ## アプリの表示言語
 
-アプリの UI は現在、**トルコ語、英語、ドイツ語、フランス語、ロシア語**に対応しています。この日本語 README は、アプリ内 UI が日本語に対応していることを意味しません。README の翻訳言語とアプリ内言語は別です。
+アプリの表示言語は 12 言語に対応しています：トルコ語、英語、ドイツ語、フランス語、ロシア語、ベトナム語、中国語（簡体字）、日本語、アゼルバイジャン語、ヒンディー語、ブラジルポルトガル語、スペイン語。README の翻訳はドキュメントの言語です。
 
 ## 制限事項
 

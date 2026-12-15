@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Latest%20release" alt="Latest release"></a>
+  <a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/Version-3.1.2-2563EB?style=flat-square" alt="Version 3.1.2"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 7.0 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
   <a href="https://github.com/boranseasonnew/zenithw-android/releases"><img src="https://img.shields.io/github/downloads/boranseasonnew/zenithw-android/total?style=flat-square&label=GitHub%20downloads" alt="GitHub release downloads"></a>
@@ -19,13 +19,13 @@
 <p align="center"><sub>The download counter counts GitHub release asset downloads across all releases. It does not represent unique users or installs from other stores.</sub></p>
 
 <p align="center">
-  <a href="https://github.com/boranseasonnew/zenithw-android/releases/latest">Download APK</a> ·
+  <a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2">Download APK</a> ·
   <a href="https://zenithw.space">Website</a> ·
   <a href="https://github.com/boranseasonnew/zenithw-android/issues">Issues</a> ·
   <a href="https://github.com/boranseasonnew/zenithw">Main project</a>
 </p>
 
-**README languages:** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**README languages:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -79,6 +79,12 @@ Tools work with files that you choose on your device, using Android's Storage Ac
 - Export and restore supported settings backups. Sensitive session secrets, passwords, proxy credentials, encryption keys and Android folder grants are excluded.
 - Use Storage Guard to review eligible private temporary leftovers before cleanup.
 
+### Version 3.1.2 highlights
+- A cleaner download panel and bulk-link entry.
+- Image conversion and resizing, plus broader container choices for compatible remuxing.
+- Faster metadata handoff and source-specific cookie handling.
+- Update checks download the official release and open the Android installer.
+
 ## Privacy and responsible use
 
 - No ZenithW account is required.
@@ -91,7 +97,7 @@ Only download content that you own or are authorized to save. Respect copyright,
 
 ## Download and installation
 
-1. Open [the latest GitHub release](https://github.com/boranseasonnew/zenithw-android/releases/latest).
+1. Open [the latest GitHub release](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2).
 2. Download the APK that matches your device's CPU architecture.
 3. Verify the APK against the SHA-256 values in `SHA256SUMS.txt` included with the release.
 4. Install the APK. Android may ask you to allow installation from the app you used to open the file.
@@ -106,9 +112,7 @@ Only download content that you own or are authorized to save. Respect copyright,
 
 ## Languages
 
-The Android application's interface currently supports **Turkish, English, German, French and Russian**.
-
-This repository also provides translated README files in eight additional languages. A translated README does **not** mean that the app interface is available in that language. In particular, Azerbaijani is not currently an in-app language; Azerbaijani-speaking users can choose **Turkish** in the app.
+The app interface is available in 12 languages: Turkish, English, German, French, Russian, Vietnamese, Simplified Chinese, Japanese, Azerbaijani, Hindi, Brazilian Portuguese and Spanish. README translations are documentation languages.
 
 ## Build from source
 

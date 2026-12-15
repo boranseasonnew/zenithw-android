@@ -3,12 +3,12 @@
 <p align="center">Lưu nội dung media. Giữ mọi thứ đơn giản.<br>Ứng dụng tải media Android mã nguồn mở cùng các công cụ xử lý media trên thiết bị.</p>
 
 <p align="center">
-<a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Latest%20release" alt="Bản phát hành mới nhất"></a>
+<a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/Phi%C3%AAn%20b%E1%BA%A3n-3.1.2-2563EB?style=flat-square" alt="Phiên bản 3.1.2"></a>
 <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android" alt="Android 7.0+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
 </p>
 
-**Ngôn ngữ README:** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**Ngôn ngữ README:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -26,13 +26,19 @@ ZenithW Android là ứng dụng Android gốc được xây dựng bằng **Kot
 - **Cài đặt:** hồ sơ tải xuống, gợi ý Smart Mode tùy chọn, tên tệp, mạng và giao diện.
 - **Phiên đăng nhập:** nhập cookie định dạng Netscape hoặc lưu phiên trình duyệt. Dữ liệu phiên được mã hóa bằng Android Keystore.
 
-## Quyền riêng tư
+### Điểm mới trong phiên bản 3.1.2
+- Màn hình tải xuống gọn hơn và nhập nhiều liên kết.
+- Chuyển đổi, đổi kích thước ảnh và thêm container cho remux tương thích.
+- Chuyển metadata nhanh hơn và chỉ dùng cookie cho đúng nguồn.
+- Kiểm tra cập nhật tải bản chính thức và mở trình cài đặt Android.
+
+## Privacy
 
 Không cần tài khoản ZenithW. Ứng dụng không có quảng cáo hoặc analytics SDK và không phụ thuộc vào dịch vụ tải xuống đám mây trả phí của ZenithW. Tải xuống sử dụng mạng của thiết bị; xử lý media cục bộ diễn ra ngay trên thiết bị. Hãy giữ cookie và dữ liệu phiên ở chế độ riêng tư.
 
 ## Tải xuống và cài đặt
 
-Mở [bản phát hành GitHub mới nhất](https://github.com/boranseasonnew/zenithw-android/releases/latest) và tải APK phù hợp với kiến trúc thiết bị. Yêu cầu **Android 7.0 trở lên (API 24+)**.
+Mở [bản phát hành GitHub mới nhất](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2) và tải APK phù hợp với kiến trúc thiết bị. Yêu cầu **Android 7.0 trở lên (API 24+)**.
 
 - `arm64-v8a`: phần lớn điện thoại và máy tính bảng Android hiện đại.
 - `armeabi-v7a`: thiết bị ARM 32-bit tương thích.

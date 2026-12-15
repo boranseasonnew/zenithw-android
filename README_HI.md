@@ -3,12 +3,12 @@
 <p align="center">मीडिया सेव करें। अनुभव सरल रखें।<br>ओपन-सोर्स Android मीडिया डाउनलोडर और डिवाइस पर मीडिया टूल।</p>
 
 <p align="center">
-<a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Latest%20release" alt="नवीनतम रिलीज़"></a>
+<a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/%E0%A4%B8%E0%A4%82%E0%A4%B8%E0%A5%8D%E0%A4%95%E0%A4%B0%E0%A4%A3-3.1.2-2563EB?style=flat-square" alt="संस्करण 3.1.2"></a>
 <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android" alt="Android 7.0+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
 </p>
 
-**README भाषाएँ:** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**README भाषाएँ:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -32,7 +32,7 @@ ZenithW अकाउंट की आवश्यकता नहीं है�
 
 ## डाउनलोड और इंस्टॉलेशन
 
-[नवीनतम GitHub Release](https://github.com/boranseasonnew/zenithw-android/releases/latest) से अपने डिवाइस के architecture वाला APK डाउनलोड करें। **Android 7.0 या नया (API 24+)** आवश्यक है।
+[नवीनतम GitHub Release](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2) से अपने डिवाइस के architecture वाला APK डाउनलोड करें। **Android 7.0 या नया (API 24+)** आवश्यक है।
 
 - `arm64-v8a`: अधिकांश आधुनिक Android फ़ोन और टैबलेट।
 - `armeabi-v7a`: संगत 32-bit ARM डिवाइस।
@@ -40,9 +40,9 @@ ZenithW अकाउंट की आवश्यकता नहीं है�
 
 Release में दिए गए `SHA256SUMS.txt` से APK का SHA-256 सत्यापित करें।
 
-## ऐप की भाषा
+## ऐप की भाषाएँ
 
-ऐप का इंटरफ़ेस अभी **तुर्की, अंग्रेज़ी, जर्मन, फ़्रेंच और रूसी** भाषाओं में उपलब्ध है। इस हिंदी README का अर्थ यह नहीं है कि ऐप का इंटरफ़ेस हिंदी में भी उपलब्ध है। README की भाषा और ऐप के अंदर की भाषा अलग-अलग हैं।
+ऐप इंटरफ़ेस 12 भाषाओं में उपलब्ध है: तुर्की, अंग्रेज़ी, जर्मन, फ़्रेंच, रूसी, वियतनामी, सरलीकृत चीनी, जापानी, अज़रबैजानी, हिंदी, ब्राज़ीलियाई पुर्तगाली और स्पेनिश। README अनुवाद दस्तावेज़ीकरण की भाषाएँ हैं।
 
 ## सीमाएँ
 

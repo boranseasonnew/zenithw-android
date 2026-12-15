@@ -3,12 +3,12 @@
 <p align="center">保存媒体，保持简单。<br>开源 Android 媒体下载器与本地媒体工具。</p>
 
 <p align="center">
-<a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Latest%20release" alt="最新版本"></a>
+<a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-3.1.2-2563EB?style=flat-square" alt="版本 3.1.2"></a>
 <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android" alt="Android 7.0+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
 </p>
 
-**README 语言：** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**README 语言:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -26,13 +26,19 @@ ZenithW Android 是一款使用 **Kotlin 和 Jetpack Compose** 开发的原生 A
 - **配置：** 下载配置文件、可选智能模式建议、文件命名、网络选项和主题。
 - **会话：** 导入 Netscape 格式 Cookie 或保存浏览器会话。会话数据使用 Android Keystore 加密保存。
 
-## 隐私
+### 3.1.2 版本更新
+- 更简洁的下载面板，支持批量输入链接。
+- 新增图像转换与尺寸调整，并扩展兼容 remux 的容器选项。
+- 加快元数据交接，并按来源限定 Cookie。
+- 检查更新时下载官方版本并打开 Android 安装界面。
+
+## Privacy
 
 无需 ZenithW 账户。应用不包含广告或 analytics SDK，也不依赖付费的 ZenithW 云下载服务。下载通过设备自己的网络进行；本地媒体处理在设备上完成。请妥善保管 Cookie 和会话文件。
 
 ## 下载与安装
 
-从[最新 GitHub Release](https://github.com/boranseasonnew/zenithw-android/releases/latest)下载适合设备架构的 APK。要求 **Android 7.0 或更高版本（API 24+）**。
+从[最新 GitHub Release](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2)下载适合设备架构的 APK。要求 **Android 7.0 或更高版本（API 24+）**。
 
 - `arm64-v8a`：大多数现代 Android 手机和平板。
 - `armeabi-v7a`：兼容的 32 位 ARM 设备。
@@ -42,7 +48,7 @@ ZenithW Android 是一款使用 **Kotlin 和 Jetpack Compose** 开发的原生 A
 
 ## 应用语言
 
-Android 应用界面目前支持**土耳其语、英语、德语、法语和俄语**。本 README 的中文翻译并不代表应用界面已经支持中文。README 语言与应用内语言是两回事。
+应用界面支持 12 种语言：土耳其语、英语、德语、法语、俄语、越南语、简体中文、日语、阿塞拜疆语、印地语、巴西葡萄牙语和西班牙语。README 翻译属于文档语言。
 
 ## 限制与兼容性
 

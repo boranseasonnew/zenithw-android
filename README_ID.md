@@ -3,12 +3,12 @@
 <p align="center">Simpan media. Tetap sederhana.<br>Pengunduh media Android sumber terbuka dengan alat pemrosesan media lokal.</p>
 
 <p align="center">
-<a href="https://github.com/boranseasonnew/zenithw-android/releases/latest"><img src="https://img.shields.io/github/v/release/boranseasonnew/zenithw-android?style=flat-square&label=Latest%20release" alt="Rilis terbaru"></a>
+<a href="https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2"><img src="https://img.shields.io/badge/Versi-3.1.2-2563EB?style=flat-square" alt="Versi 3.1.2"></a>
 <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android" alt="Android 7.0+">
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-64748B?style=flat-square" alt="AGPL-3.0-only"></a>
 </p>
 
-**Bahasa README:** [English](README.md) · [Türkçe](tr-readme.md) · [Azərbaycan dili](README_AZ.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Tiếng Việt](README_VI.md) · [हिन्दी](README_HI.md) · [Русский](README_RU.md) · [Bahasa Indonesia](README_ID.md) · [Português (Brasil)](README_PT_BR.md)
+**Bahasa README:** [English](README.md) · [Türkçe](tr-readme.md) · [Deutsch](README_DE.md) · [Français](README_FR.md) · [Русский](README_RU.md) · [Tiếng Việt](README_VI.md) · [简体中文](README_ZH_CN.md) · [日本語](README_JA.md) · [Azərbaycan dili](README_AZ.md) · [हिन्दी](README_HI.md) · [Português (Brasil)](README_PT_BR.md) · [Español](README_ES.md) · [Bahasa Indonesia](README_ID.md)
 
 ---
 
@@ -26,13 +26,19 @@ ZenithW Android adalah aplikasi Android native yang dibuat dengan **Kotlin dan J
 - **Pengaturan:** profil unduhan, saran Smart Mode opsional, nama file, jaringan, dan tema.
 - **Sesi:** impor cookie format Netscape atau simpan sesi browser. Data sesi dienkripsi menggunakan Android Keystore.
 
-## Privasi
+### Fitur baru versi 3.1.2
+- Panel unduhan lebih ringkas dan masukan beberapa tautan sekaligus.
+- Konversi dan ubah ukuran gambar, serta lebih banyak container untuk remux kompatibel.
+- Penyerahan metadata lebih cepat dan cookie dibatasi ke sumber terkait.
+- Pemeriksaan pembaruan mengunduh rilis resmi dan membuka pemasang Android.
+
+## Privacy
 
 Akun ZenithW tidak diperlukan. Aplikasi tidak memiliki iklan atau analytics SDK dan tidak bergantung pada layanan unduhan cloud ZenithW berbayar. Unduhan menggunakan jaringan perangkat sendiri; pemrosesan media lokal dilakukan di perangkat. Jaga kerahasiaan cookie dan data sesi.
 
 ## Unduh dan instal
 
-Buka [rilis GitHub terbaru](https://github.com/boranseasonnew/zenithw-android/releases/latest), lalu unduh APK yang sesuai dengan arsitektur perangkat. Memerlukan **Android 7.0 atau lebih baru (API 24+)**.
+Buka [rilis GitHub terbaru](https://github.com/boranseasonnew/zenithw-android/releases/tag/v3.1.2), lalu unduh APK yang sesuai dengan arsitektur perangkat. Memerlukan **Android 7.0 atau lebih baru (API 24+)**.
 
 - `arm64-v8a`: sebagian besar ponsel dan tablet Android modern.
 - `armeabi-v7a`: perangkat ARM 32-bit yang kompatibel.
@@ -42,7 +48,7 @@ Verifikasi SHA-256 APK menggunakan `SHA256SUMS.txt` yang disertakan dalam rilis.
 
 ## Bahasa aplikasi
 
-Antarmuka aplikasi saat ini mendukung **bahasa Turki, Inggris, Jerman, Prancis, dan Rusia**. README berbahasa Indonesia tidak berarti antarmuka aplikasi juga tersedia dalam bahasa Indonesia. Bahasa dokumentasi dan bahasa di dalam aplikasi merupakan hal yang berbeda.
+Antarmuka aplikasi tersedia dalam 12 bahasa: Turki, Inggris, Jerman, Prancis, Rusia, Vietnam, Mandarin Sederhana, Jepang, Azerbaijan, Hindi, Portugis Brasil, dan Spanyol. Terjemahan README merupakan bahasa dokumentasi.
 
 ## Batasan
 
