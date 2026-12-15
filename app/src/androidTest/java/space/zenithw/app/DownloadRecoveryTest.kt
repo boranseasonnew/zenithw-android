@@ -74,6 +74,81 @@ class DownloadRecoveryTest {
         }
     }
 
+    @Test fun dottedVideoDownloadsThroughTheQueueAndPublishesReadableMedia() = runBlocking {
+        withTimeout(60000) {
+            val expected = instrumentation.context.assets.open("download-fixture.mp4").use { it.readBytes() }
+            val originalDirectory = app.store.outputDirectory
+            app.store.outputDirectory = ""
+            try {
+                mediaFixture().use { source ->
+                    val id = UUID.randomUUID().toString()
+                    val displayName = "...$id"
+                    val job = DownloadJob(
+                        id = id,
+                        url = source.origin + "/captioned",
+                        title = "Local dotted-name fixture",
+                        options = options.copy(subtitles = false, filenameOverride = displayName),
+                    )
+                    try {
+                        DownloadWorker.enqueue(app, job)
+                        awaitFixtureJob(id, 50000, "publishing the dotted filename") { it.state == JobState.COMPLETED }
+                        val saved = checkNotNull(app.store.get(id))
+                        val uri = android.net.Uri.parse(saved.files.single())
+                        val resolver = app.contentResolver
+                        val projection = arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME)
+                        val actualName = resolver.query(uri, projection, null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        }
+                        assertEquals("ZenithW $displayName.mp4", actualName)
+                        assertArrayEquals(expected, resolver.openInputStream(uri)?.use { it.readBytes() })
+                    } finally {
+                        DownloadWorker.cancel(app, id)
+                        app.store.get(id)?.files.orEmpty().forEach { value ->
+                            val uri = android.net.Uri.parse(value)
+                            runCatching { app.contentResolver.delete(uri, null, null) }
+                        }
+                        app.store.removeEntry(id)
+                    }
+                }
+            } finally {
+                app.store.outputDirectory = originalDirectory
+            }
+        }
+    }
+
+    @Test fun unrelatedProfileDoesNotChangeTheCachedAnonymousDownload() = runBlocking {
+        withTimeout(60000) {
+            val imported = app.vault.importNetscape(
+                "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tzenith_fixture\t1\n" +
+                    ".example.org\tTRUE\t/\tTRUE\t0\tzenith_fixture\t2\n"
+            )
+            try {
+                mediaFixture().use { source ->
+                    val url = source.origin + "/captioned-other-site"
+                    val started = SystemClock.elapsedRealtime()
+                    val preview = app.engine.inspect(url, imported.id, options)
+                    val analysisMs = SystemClock.elapsedRealtime() - started
+                    assertTrue(preview.metadataReady)
+                    val pageRequests = source.requestsFor("/captioned-other-site")
+                    assertTrue(pageRequests > 0)
+                    assertEquals(preview.title, app.engine.inspect(url, null, options).title)
+                    val transferStarted = SystemClock.elapsedRealtime()
+                    withOutput { output ->
+                        download(url, options.copy(cookieId = imported.id), output)
+                        assertTrue(output.listFiles().orEmpty().any { it.extension == "mp4" && it.length() > 0 })
+                    }
+                    val transferMs = SystemClock.elapsedRealtime() - transferStarted
+                    assertEquals(pageRequests, source.requestsFor("/captioned-other-site"))
+                    instrumentation.sendStatus(2, android.os.Bundle().apply {
+                        putString("stream", "\ncontrolled_analysis_ms=$analysisMs cached_download_ms=$transferMs\n")
+                    })
+                }
+            } finally {
+                app.vault.remove(imported.id)
+            }
+        }
+    }
+
     @Test fun downloadJoinsAnExtractionAlreadyInProgress() = runBlocking {
         withTimeout(60000) {
             mediaFixture(delayMillis = 300).use { source ->

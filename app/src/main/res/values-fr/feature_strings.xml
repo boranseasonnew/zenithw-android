@@ -42,6 +42,8 @@
     <string name="feature_error_permission">Autorisation manquante. Sélectionnez à nouveau le fichier ou dossier.</string>
     <string name="feature_error_unsupported">Cette source ou ce lien est incompatible.</string>
     <string name="feature_error_conversion">Échec du traitement. Vérifiez le format et les encodeurs.</string>
+    <string name="feature_error_output">Le téléchargement n’a produit aucun fichier pouvant être enregistré.</string>
+    <string name="feature_error_output_destination">Impossible d’enregistrer le fichier à sa destination. Vérifie le dossier de téléchargement et l’espace disponible.</string>
     <string name="feature_error_engine">Moteur indisponible ou opération échouée. Consultez le journal privé.</string>
     <string name="feature_converter">Outils multimédias locaux</string>
     <string name="feature_local_only">Fichiers locaux ; originaux conservés</string>

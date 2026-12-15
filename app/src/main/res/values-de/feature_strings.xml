@@ -42,6 +42,8 @@
     <string name="feature_error_permission">Dateiberechtigung fehlt. Datei oder Ordner erneut auswählen.</string>
     <string name="feature_error_unsupported">Diese Quelle oder URL wird nicht unterstützt.</string>
     <string name="feature_error_conversion">Verarbeitung fehlgeschlagen. Format und Encoder prüfen.</string>
+    <string name="feature_error_output">Beim Download wurde keine speicherbare Datei erstellt.</string>
+    <string name="feature_error_output_destination">Die Datei konnte am Zielort nicht gespeichert werden. Prüfe den Downloadordner und den verfügbaren Speicherplatz.</string>
     <string name="feature_error_engine">Engine nicht verfügbar oder Vorgang fehlgeschlagen. Details im privaten Protokoll.</string>
     <string name="feature_converter">Lokale Medienwerkzeuge</string>
     <string name="feature_local_only">Lokale Dateien; Originale bleiben erhalten</string>

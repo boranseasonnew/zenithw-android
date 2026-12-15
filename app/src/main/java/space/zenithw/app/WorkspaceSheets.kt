@@ -11,7 +11,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -23,10 +27,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import space.zenithw.app.icons.FileDownload
+import space.zenithw.app.icons.FolderOpen
+import space.zenithw.app.icons.PlaylistPlay
+import space.zenithw.app.icons.Terminal
 
 @Composable
 fun WorkspaceHeader(page: Int,active: Int,onHome: ()->Unit,onLibrary: (Boolean)->Unit,
-    onSettings: ()->Unit,onBulk: ()->Unit,onTools: ()->Unit={}) {
+    onSettings: ()->Unit,onBulk: ()->Unit) {
     val texts=LocalAppContext.current
     Surface(color=Ink) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -44,7 +52,6 @@ fun WorkspaceHeader(page: Int,active: Int,onHome: ()->Unit,onLibrary: (Boolean)-
             IconButton(onClick=onBulk) {
                 Icon(Icons.Outlined.Terminal,texts.getString(R.string.terminal_workspace),tint=if(page==4) Silver else Muted)
             }
-            IconButton(onClick=onTools) { Icon(Icons.Outlined.Build,texts.getString(R.string.feature_tools),tint=if(page==5) Silver else Muted) }
             IconButton(onClick=onSettings) { Icon(Icons.Outlined.Settings,texts.getString(R.string.settings),tint=if(page==2) Silver else Muted) }
         }
     }

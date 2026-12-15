@@ -3,6 +3,7 @@ package space.zenithw.app
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -10,23 +11,32 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.system.Os
+import androidx.annotation.RequiresApi
 import android.provider.MediaStore
 import android.provider.DocumentsContract
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.work.*
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
+import org.json.JSONArray
 import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker(context,params) {
@@ -37,6 +47,7 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
         if (queuedJob.state !in workStates) return@withContext Result.success()
         // Independent WorkRequests keep cancelling one item from cancelling the
         // rest of a dependency chain. Claim the oldest currently eligible item.
+        val claimStartedAt = android.os.SystemClock.elapsedRealtime()
         if (!claimTurn(queuedJob)) {
             resumeQueue(app)
             return@withContext if (app.store.get(jobId)?.state in workStates) Result.retry() else Result.success()
@@ -47,15 +58,28 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
         var lastProgress=0L
         var lastPhase=""
         var publishedAll=false
+        var excludedNames=emptySet<String>()
         val saved=app.store.get(job.id)?.files.orEmpty().toMutableList()
         try {
             if (job.state !in workStates || app.store.get(job.id)?.state !in workStates) return@withContext Result.success()
             check(directory.isDirectory || directory.mkdirs()) { "output_permission" }
-            app.store.log("task_started attempt=${job.retryCount + 1}", job.id)
+            val claimMs = startedAt - claimStartedAt
+            val queueAge = (System.currentTimeMillis() - job.createdAt).takeIf {
+                job.createdAt > 0 && it >= 0 && runAttemptCount == 0 && job.retryCount == 0 &&
+                    job.phase in setOf("queued", "queue_wait")
+            }?.let { " queue_age_ms=$it" }.orEmpty()
+            app.store.log("task_started attempt=${job.retryCount + 1} claim_ms=$claimMs$queueAge", job.id)
+            val foregroundStartedAt = android.os.SystemClock.elapsedRealtime()
             setForeground(foreground(job.title,0))
+            val targetCheckStartedAt = android.os.SystemClock.elapsedRealtime()
+            val outputDirectory=resolveOutputDirectory(applicationContext.contentResolver, app.store.outputDirectory)
+            val targetCheckMs = android.os.SystemClock.elapsedRealtime() - targetCheckStartedAt
+            app.store.log("task_worker_ready foreground_ms=${targetCheckStartedAt - foregroundStartedAt} output_check_ms=$targetCheckMs", job.id)
             // A process stop while publishing can resume local copies without a
             // second source request. A selected session is required only to fetch.
-            val outcome = if (job.state == JobState.SAVING) DownloadOutcome(job.notes) else app.engine.download(job,directory,started={
+            val resumingPublication = job.state == JobState.SAVING
+            val outcome = if (resumingPublication) DownloadOutcome(job.notes, excludedOutputNames = readOutputExclusions(directory))
+                else app.engine.download(job,directory,started={
                 app.store.change(job.id) {
                     if (it.state == JobState.CANCELLED) it else it.copy(state=JobState.RUNNING,phase="preparing",progress=0f,progressKnown=false,etaSeconds=-1,detail="Bağlantı ve medya hazırlanıyor")
                 }
@@ -90,30 +114,35 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
                 app.store.log("task_completed outcome=archive_skipped elapsed_ms=${android.os.SystemClock.elapsedRealtime() - startedAt}", job.id)
                 return@withContext Result.success()
             }
+            excludedNames=outcome.excludedOutputNames
+            if (!resumingPublication) writeOutputExclusions(directory, excludedNames)
             if (!enterSaving(app.store, job.id, outcome.notes)) throw CancellationException("Download stopped before saving")
             ensureSaving(job.id)
             app.store.log("TASK  Saving output files",job.id)
-            val outputs=directory.listFiles()?.filter {
-                it.isFile && it.length() > 0 && DownloadPolicy.isPublicOutput(it.name)
-            }.orEmpty().sortedWith(compareBy<File> {
-                when(it.extension.lowercase()) {
-                    "mp4","mkv","webm","mov","m4v","mp3","m4a","opus","wav","flac","ogg" -> 0
-                    "srt","vtt","ass","lrc" -> 1
+            val publishingStartedAt = android.os.SystemClock.elapsedRealtime()
+            val outputs=DownloadPolicy.normalizeOutputs(directory, excludedNames = excludedNames).sortedWith(compareBy<File> {
+                when {
+                    DownloadPolicy.isMediaOutput(it.name) -> 0
+                    DownloadPolicy.isSubtitleOutput(it.name) -> 1
                     else -> 2
                 }
             }.thenBy { it.name })
-            require(outputs.isNotEmpty() || saved.isNotEmpty()) { "No output files" }
+            if (outputs.isEmpty() && saved.isEmpty()) {
+                throw DownloadFailureException(RecoveryFailure(RecoveryKind.OUTPUT), "No output files")
+            }
             // Read the embedded/sidecar cover before the temporary media is moved.
             // This is local file work; no second extraction or network request.
             if (outputs.isNotEmpty()) JobArtwork(applicationContext).retain(job.id, outputs)
-            val mediaBytes=outputs.filter { it.extension.lowercase() in JobArtwork.MEDIA_EXTENSIONS }.sumOf { it.length() }
+            val mediaBytes=outputs.filter { DownloadPolicy.isMediaOutput(it.name) }.sumOf { it.length() }
             for(output in outputs) {
-                saved.add(publish(output,job).toString())
+                saved.add(publish(output,job,outputDirectory).toString())
                 // Preserve each successful URI even if a later copy fails.
                 app.store.change(job.id) { it.copy(files=saved.toList()) }
                 output.delete()
             }
             publishedAll=true
+            val publishingMs = android.os.SystemClock.elapsedRealtime() - publishingStartedAt
+            app.store.log("task_publish_complete duration_ms=$publishingMs", job.id)
             app.store.change(job.id) { if (it.state == JobState.CANCELLED) it else it.copy(state=JobState.COMPLETED,phase="complete",progressKnown=true,etaSeconds=-1,progress=100f,
                 bytesDownloaded=mediaBytes.takeIf { size -> size>0 } ?: it.bytesDownloaded,
                 totalBytes=mediaBytes.takeIf { size -> size>0 } ?: it.totalBytes,
@@ -133,10 +162,13 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
             throw cancelled
         } catch(e: Exception) {
             val cancelled=app.store.get(job.id)?.state==JobState.CANCELLED
-            val failure = (e as? DownloadFailureException)?.failure ?: RecoveryPolicy.failure(e.message.orEmpty())
+            val publishing = app.store.get(job.id)?.state == JobState.SAVING
+            val classified = RecoveryPolicy.failure(e)
+            val failure = if (publishing && classified.kind == RecoveryKind.UNKNOWN) {
+                RecoveryFailure(RecoveryKind.OUTPUT_DESTINATION)
+            } else classified
             val retryLimit = RecoveryPolicy.downloadRetryLimit(failure.kind)
             val detail = DownloadPolicy.failureDetail(failure, e.message.orEmpty())
-            val publishing = app.store.get(job.id)?.state == JobState.SAVING
             if (!cancelled && !publishing && saved.isEmpty() && job.retryCount < retryLimit) {
                 app.store.change(job.id) {
                     if (it.state == JobState.CANCELLED) it else it.copy(state=JobState.QUEUED,phase="retry_wait",retryCount=it.retryCount+1,
@@ -162,10 +194,22 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
                 val root = File(applicationContext.noBackupFilesDir, "downloads").canonicalFile
                 if (directory.canonicalFile.parentFile == root) {
                     // Private metadata/cookies are never retained with recoverable media.
-                    directory.listFiles().orEmpty().filter { it.name in setOf("session.txt", ".source-info.json", ".source-capture.json") }.forEach { it.delete() }
-                    if (app.store.get(job.id)?.state !in workStates) File(directory, ".subtitle-fallback").delete()
-                    val hasRecoverableFiles = directory.listFiles().orEmpty().any { it.isFile && it.length() > 0 && !it.name.startsWith(".") }
-                    if (publishedAll || !hasRecoverableFiles && app.store.get(job.id)?.state != JobState.QUEUED) directory.deleteRecursively()
+                    val state = app.store.get(job.id)?.state
+                    val localEntries = directory.listFiles()
+                    localEntries.orEmpty().filter {
+                        DownloadPolicy.isInternalOutput(it.name) && (state !in workStates || it.name !in setOf(
+                            ".subtitle-fallback", DownloadPolicy.OUTPUT_EXCLUSIONS, DownloadPolicy.STAGED_OUTPUT_EXCLUSIONS
+                        ))
+                    }.forEach { it.delete() }
+                    // A failed listing is inconclusive. Keep files (including partial downloads)
+                    // after failures and only remove a directory known to contain no local data.
+                    val hasLocalData = localEntries?.any {
+                        !DownloadPolicy.isInternalOutput(it.name) && (it.isDirectory || it.length() > 0)
+                    }
+                    val hasExcludedCopies = localEntries?.any { it.name in excludedNames && it.isFile && it.length() > 0 }
+                    if ((publishedAll && hasExcludedCopies == false) || (hasLocalData == false && state != JobState.QUEUED)) {
+                        directory.deleteRecursively()
+                    }
                 }
             } finally {
                 withContext(NonCancellable) { turn.withLock { activeWorkers.remove(job.id) }; resumeQueue(app) }
@@ -173,7 +217,7 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
         }
     }
     private fun recoveryNotes(directory: File): List<String> =
-        if (directory.listFiles().orEmpty().any { it.isFile && it.length() > 0 && !it.name.startsWith(".") && it.name != "session.txt" })
+        if (DownloadPolicy.hasRecoveryCopy(directory))
             listOf("Kaydedilemeyen dosyalar cihazdaki özel kurtarma klasöründe korundu.") else emptyList()
     private suspend fun claimTurn(job: DownloadJob): Boolean=turn.withLock {
         currentCoroutineContext().ensureActive()
@@ -217,7 +261,7 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
         currentCoroutineContext().ensureActive()
         if (app.store.get(jobId)?.state != JobState.SAVING) throw CancellationException("Download stopped while saving")
     }
-    private suspend fun publish(file: File,job: DownloadJob): Uri {
+    private suspend fun publish(file: File,job: DownloadJob,outputDirectory: Uri?): Uri {
         ensureSaving(job.id)
         val mime=android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
         val subfolder=FilenamePolicy.folder(job.options.outputFolder).ifBlank { if(app.store.separateMediaFolders) when {
@@ -225,9 +269,9 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
             mime.startsWith("audio/") -> "Audio"
             else -> "Other"
         } else "" }
-        if(app.store.outputDirectory.isNotBlank()) {
+        if(outputDirectory!=null) {
             val resolver=applicationContext.contentResolver
-            val tree=Uri.parse(app.store.outputDirectory)
+            val tree=outputDirectory
             var parent=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree))
             if(subfolder.isNotBlank()) {
                 val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,DocumentsContract.getDocumentId(parent))
@@ -241,11 +285,14 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
                     document
                 }
                 parent=existing ?: DocumentsContract.createDocument(resolver,parent,DocumentsContract.Document.MIME_TYPE_DIR,subfolder)
-                    ?: error("Cannot create output folder")
+                    ?: throw destinationFailure("Cannot create output folder")
             }
-            val uri=DocumentsContract.createDocument(resolver,parent,mime,file.name) ?: error("Cannot create output file")
+            val uri=DocumentsContract.createDocument(resolver,parent,mime,file.name) ?: throw destinationFailure("Cannot create output file")
             try {
-                resolver.openOutputStream(uri,"w")?.use { copy(file,it) } ?: error("Cannot write output file")
+                val size=file.length()
+                writePublishedFile(resolver, uri, file, size)
+                ensureSaving(job.id)
+                verifyPublishedFile(resolver, uri, size)
                 ensureSaving(job.id)
                 return uri
             } catch(e: Exception) {
@@ -260,32 +307,35 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
                 put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/ZenithW"+if(subfolder.isNotBlank()) "/$subfolder" else "")
                 put(MediaStore.MediaColumns.IS_PENDING,1)
             }
-            val resolver=applicationContext.contentResolver
-            val uri=resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values) ?: error("Cannot save file")
-            try {
-                resolver.openOutputStream(uri)?.use { output -> copy(file,output) } ?: error("Cannot write file")
+            return publishToMediaStore(applicationContext.contentResolver, MediaStore.Downloads.EXTERNAL_CONTENT_URI, values, file) {
                 ensureSaving(job.id)
-                resolver.update(uri,ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) },null,null)
-                return uri
-            } catch(e: Exception) { resolver.delete(uri,null,null); throw e }
+            }
         }
-        val directory=File(applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),"ZenithW"+if(subfolder.isNotBlank()) "/$subfolder" else "").apply { mkdirs() }
-        val target=File(directory,file.name)
-        val safeTarget=if(target.exists()) File(directory,"${System.currentTimeMillis()}-${file.name}") else target
+        val external=applicationContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: throw destinationFailure("Cannot create output folder")
+        val directory=File(external,"ZenithW"+if(subfolder.isNotBlank()) "/$subfolder" else "")
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+            throw destinationFailure("Cannot create output folder")
+        }
+        var safeTarget=File(directory,file.name)
+        var suffix=2
+        while (!safeTarget.createNewFile()) {
+            safeTarget=File(directory,"${suffix++}-${file.name}")
+        }
         try {
-            safeTarget.outputStream().use { copy(file,it) }
+            val size=file.length()
+            val copied=safeTarget.outputStream().use { copyOutput(file,it) }
+            if (copied!=size || safeTarget.length()!=size || size<=0) {
+                throw destinationFailure("Saved file size does not match source")
+            }
             ensureSaving(job.id)
             return FileProvider.getUriForFile(applicationContext,"${applicationContext.packageName}.fileprovider",safeTarget)
         } catch(e: Exception) { safeTarget.delete();throw e }
     }
-    private suspend fun copy(file: File,output: java.io.OutputStream) {
-        file.inputStream().use { input ->
-            val buffer=ByteArray(65536)
-            while(true) { currentCoroutineContext().ensureActive();val count=input.read(buffer);if(count<0) break;output.write(buffer,0,count) }
-        }
-    }
     companion object {
         private val turn=Mutex()
+        private val savingReconciliation=Mutex()
+        private const val WORK_INFO_TIMEOUT_MS = 1_000L
         private val activeWorkers=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         private val workStates = setOf(JobState.QUEUED, JobState.RUNNING, JobState.SAVING)
         private val queueStates=setOf(JobState.QUEUED,JobState.RUNNING,JobState.SAVING,JobState.PAUSED)
@@ -298,48 +348,170 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
             }
             return entered
         }
-        fun enqueue(app: ZenithApplication,job: DownloadJob) {
-            require(app.store.jobs.value.count { it.state in queueStates }<200) { "queue_capacity" }
-            app.store.put(job)
-            schedule(app,job)
+        internal fun hasQueueCapacity(jobs: List<DownloadJob>, additional: Int): Boolean =
+            additional in 0..200 && jobs.count { it.state in queueStates } <= 200 - additional
+
+        fun enqueue(app: ZenithApplication,job: DownloadJob) = enqueueBatch(app, listOf(job))
+
+        @Synchronized internal fun enqueueBatch(app: ZenithApplication, jobs: List<DownloadJob>) {
+            require(hasQueueCapacity(app.store.jobs.value, jobs.size)) { "queue_capacity" }
+            jobs.forEach { job ->
+                app.store.put(job)
+                schedule(app, job)
+            }
         }
-        private fun schedule(app: ZenithApplication,job: DownloadJob,replaceWaiting: Boolean=false): Operation {
-            val constraints=Constraints.Builder().setRequiredNetworkType(
-                if(job.options.unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+        internal fun isLocalSaving(job: DownloadJob, outputDirectory: String): Boolean =
+            job.state == JobState.SAVING && outputDirectory.isBlank()
+
+        private fun workName(jobId: String) = "download-3-$jobId"
+        private fun workTag(jobId: String) = "zenithw-job-$jobId"
+
+        internal fun downloadWorkRequest(
+            job: DownloadJob, outputDirectory: String, existingId: UUID? = null,
+        ): OneTimeWorkRequest {
+            val localSaving = isLocalSaving(job, outputDirectory)
+            val constraints = if (localSaving) Constraints.NONE else Constraints.Builder()
+                .setRequiredNetworkType(if (job.options.unmeteredOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                 .setRequiresCharging(job.options.chargingOnly).build()
             // A replacement clears WorkManager's attempt count. Retain the
             // download's existing error backoff for any subsequent failure.
             val backoffSeconds = 30L * (1L shl job.retryCount.coerceIn(0, 2))
-            val request=OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("jobId" to job.id))
-                .setConstraints(constraints).addTag("zenithw-download").addTag("zenithw-job-${job.id}")
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,backoffSeconds,TimeUnit.SECONDS)
-                .setInitialDelay((job.options.scheduledAt-System.currentTimeMillis()).coerceAtLeast(0),TimeUnit.MILLISECONDS)
+            return OneTimeWorkRequestBuilder<DownloadWorker>().setInputData(workDataOf("jobId" to job.id))
+                .setConstraints(constraints).addTag("zenithw-download").addTag(workTag(job.id))
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, backoffSeconds, TimeUnit.SECONDS)
+                .setInitialDelay(if (localSaving) 0 else (job.options.scheduledAt - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
+                .apply { if (existingId != null) setId(existingId) }
                 .build()
-            return WorkManager.getInstance(app).enqueueUniqueWork("download-3-${job.id}",if(replaceWaiting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,request)
         }
+
+        private fun schedule(app: ZenithApplication,job: DownloadJob,replaceWaiting: Boolean=false): Operation =
+            WorkManager.getInstance(app).enqueueUniqueWork(workName(job.id),
+                if (replaceWaiting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                downloadWorkRequest(job, app.store.outputDirectory))
+
+        internal fun savingWorkToUpdate(activeWork: List<WorkInfo>?): UUID? =
+            activeWork.orEmpty().filterNot { it.state.isFinished }.singleOrNull()?.takeIf {
+                it.constraints.requiredNetworkType != NetworkType.NOT_REQUIRED || it.constraints.requiresCharging()
+            }?.id
+
+        internal fun canWakeLocalSaving(job: DownloadJob, work: List<WorkInfo>, ready: Set<String>): Boolean =
+            job.phase == "queue_wait" && job.id in ready &&
+                work.singleOrNull()?.let { !it.state.isFinished && it.constraints == Constraints.NONE } == true
+
+        private suspend fun reconcileLocalSaving(app: ZenithApplication, jobIds: List<String>) {
+            if (jobIds.isEmpty()) return
+            savingReconciliation.withLock {
+                val candidates = turn.withLock {
+                    val outputDirectory = app.store.outputDirectory
+                    jobIds.filter { id ->
+                        id !in activeWorkers && app.store.get(id)?.let { isLocalSaving(it, outputDirectory) } == true
+                    }
+                }
+                if (candidates.isEmpty()) return@withLock
+                val manager = WorkManager.getInstance(app)
+                val workInfo = try {
+                    withTimeoutOrNull(WORK_INFO_TIMEOUT_MS) {
+                        manager.getWorkInfos(WorkQuery.fromUniqueWorkNames(candidates.map(::workName))).awaitWorkResult()
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                val known = workInfo?.filterNot { it.state.isFinished }?.flatMap { info ->
+                    info.tags.filter { it.startsWith("zenithw-job-") }.map { it to info }
+                }?.groupBy({ it.first }, { it.second })
+                val updates = turn.withLock {
+                    val freeSlots = (app.store.concurrentDownloads - activeWorkers.size).coerceAtLeast(0)
+                    val ready = eligible(app).filterNot { it.id in activeWorkers }.take(freeSlots).map { it.id }.toSet()
+                    val localWakes = mutableListOf<Pair<String, Operation>>()
+                    val migrations = candidates.mapNotNull { id ->
+                        val job = app.store.get(id) ?: return@mapNotNull null
+                        val currentOutputDirectory = app.store.outputDirectory
+                        if (job.id in activeWorkers || !isLocalSaving(job, currentOutputDirectory)) return@mapNotNull null
+                        val existing = known?.get(workTag(id))
+                        if (existing.isNullOrEmpty()) {
+                            // KEEP is safe on a failed read and also fills genuinely missing work.
+                            schedule(app, job)
+                            return@mapNotNull null
+                        }
+                        val oldId = savingWorkToUpdate(existing)
+                        if (oldId != null) return@mapNotNull id to manager.updateWork(
+                            downloadWorkRequest(job, currentOutputDirectory, oldId),
+                        )
+                        if (canWakeLocalSaving(job, existing, ready)) {
+                            localWakes.add(id to schedule(app, job, replaceWaiting = true))
+                        }
+                        null
+                    }
+                    // Keep the claim gate closed until each known capacity waiter
+                    // has been replaced, as for ordinary queue wakeups.
+                    withTimeoutOrNull(WORK_INFO_TIMEOUT_MS) {
+                        for ((jobId, operation) in localWakes) {
+                            try {
+                                operation.await()
+                                app.store.change(jobId) {
+                                    if (it.state == JobState.SAVING && it.phase == "queue_wait") it.copy(phase = "saving") else it
+                                }
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                app.store.log("queue_reschedule_failed", jobId)
+                            }
+                        }
+                    }
+                    migrations
+                }
+                withTimeoutOrNull(WORK_INFO_TIMEOUT_MS) {
+                    for ((jobId, update) in updates) {
+                        try {
+                            // A finished request returns NOT_APPLIED. There is no replacement
+                            // in this pass, including when WorkManager reports a missing UUID.
+                            update.awaitWorkResult()
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            app.store.log("saving_schedule_update_failed", jobId)
+                        }
+                    }
+                }
+            }
+        }
+
         internal fun eligible(app: ZenithApplication, claimingId: String? = null): List<DownloadJob> {
             val manager=app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
             val unmetered=!manager.isActiveNetworkMetered
-            val wifi=manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)==true
+            val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
+            val wifi = capabilities?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+            val online = capabilities?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
             val battery=app.registerReceiver(null,android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val status=battery?.getIntExtra(android.os.BatteryManager.EXTRA_STATUS,-1)
             val charging=status==android.os.BatteryManager.BATTERY_STATUS_CHARGING || status==android.os.BatteryManager.BATTERY_STATUS_FULL
             val now=System.currentTimeMillis()
-            return app.store.jobs.value.filter { it.state in setOf(JobState.QUEUED,JobState.RUNNING,JobState.SAVING) &&
+            val outputDirectory = app.store.outputDirectory
+            return app.store.jobs.value.filter { it.state in workStates &&
                 // WorkManager only invokes a backed-off task once its timer has elapsed.
                 (it.phase != "retry_wait" || it.id == claimingId) &&
-                it.options.scheduledAt<=now && (!it.options.wifiOnly || wifi) && (!it.options.unmeteredOnly || unmetered) && (!it.options.chargingOnly || charging) }
+                (isLocalSaving(it, outputDirectory) ||
+                    ((it.state != JobState.SAVING || online) &&
+                        it.options.scheduledAt <= now && (!it.options.wifiOnly || wifi) &&
+                        (!it.options.unmeteredOnly || unmetered) && (!it.options.chargingOnly || charging))) }
                 .sortedWith(compareByDescending<DownloadJob> { it.priority }.thenBy { it.queueOrder }.thenBy { it.createdAt })
         }
         fun resumeQueue(app: ZenithApplication,reconsiderNetwork: Boolean=false) {
             app.applicationScope.launch {
-                turn.withLock {
+                val localSaving = turn.withLock {
+                    val local = mutableListOf<String>()
                     val freeSlots = (app.store.concurrentDownloads - activeWorkers.size).coerceAtLeast(0)
                     val ready = eligible(app).filterNot { it.id in activeWorkers }.take(freeSlots)
                     val wake = ready.filter { it.phase == "queue_wait" }.map { it.id }.toSet()
                     val networkReady = if (reconsiderNetwork) ready.filter { it.state == JobState.QUEUED && it.phase != "queue_wait" }
                         .map { it.id }.toSet() else emptySet()
                     for (job in app.store.jobs.value.filter { it.state in workStates }) {
+                        if (isLocalSaving(job, app.store.outputDirectory)) {
+                            if (job.id !in activeWorkers) local.add(job.id)
+                            continue
+                        }
                         val replace = job.id in wake || job.id in networkReady
                         val operation = schedule(app, job, replace)
                         if (!replace) continue
@@ -357,7 +529,9 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
                             app.store.log("queue_reschedule_failed", job.id)
                         }
                     }
+                    local
                 }
+                reconcileLocalSaving(app, localSaving)
             }
         }
         suspend fun pauseQueued(app: ZenithApplication,id: String) {
@@ -382,4 +556,106 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
             resumeQueue(app)
         }
     }
+}
+
+private suspend fun <T> ListenableFuture<T>.awaitWorkResult(): T = suspendCancellableCoroutine { continuation ->
+    // A timed-out waiter must not cancel an update already submitted to WorkManager.
+    addListener({ continuation.resumeWith(runCatching { get() }) }, Executor { it.run() })
+}
+
+private const val MAX_OUTPUT_EXCLUSION_BYTES = 4L * 1024 * 1024
+
+internal fun readOutputExclusions(directory: File): Set<String> {
+    val root = directory.canonicalFile
+    val plan = File(root, DownloadPolicy.OUTPUT_EXCLUSIONS)
+    // A SAVING job from an older build has no plan.
+    if (!plan.exists()) return emptySet()
+    return try {
+        check(plan.canonicalFile == plan && plan.isFile && plan.length() in 2..MAX_OUTPUT_EXCLUSION_BYTES)
+        val names = JSONArray(plan.readText())
+        (0 until names.length()).mapTo(mutableSetOf()) { names.getString(it) }
+    } catch (error: Exception) {
+        throw DownloadFailureException(RecoveryFailure(RecoveryKind.OUTPUT_DESTINATION), "Cannot read output selection", error)
+    }
+}
+
+internal fun writeOutputExclusions(directory: File, names: Set<String>) {
+    val root = directory.canonicalFile
+    val plan = File(root, DownloadPolicy.OUTPUT_EXCLUSIONS)
+    if (names.isEmpty() && !plan.exists()) return
+    val staged = File(root, DownloadPolicy.STAGED_OUTPUT_EXCLUSIONS)
+    try {
+        val data = JSONArray(names.sorted()).toString().toByteArray()
+        check(data.size.toLong() <= MAX_OUTPUT_EXCLUSION_BYTES)
+        if (staged.exists()) check(staged.delete())
+        check(staged.createNewFile())
+        FileOutputStream(staged).use { file ->
+            file.write(data)
+            file.fd.sync()
+        }
+        // The worker holds the job claim and records SAVING only after this atomic replacement.
+        Os.rename(staged.absolutePath, plan.absolutePath)
+    } catch (error: Exception) {
+        staged.delete()
+        throw DownloadFailureException(RecoveryFailure(RecoveryKind.OUTPUT_DESTINATION), "Cannot store output selection", error)
+    }
+}
+
+@RequiresApi(29)
+internal suspend fun publishToMediaStore(
+    resolver: ContentResolver,
+    collection: Uri,
+    values: ContentValues,
+    source: File,
+    ensureSaving: suspend () -> Unit
+): Uri {
+    val size=source.length()
+    val uri=resolver.insert(collection,values) ?: throw destinationFailure("Cannot create output file")
+    try {
+        writePublishedFile(resolver, uri, source, size)
+        verifyPublishedFile(resolver, uri, size)
+        ensureSaving()
+        val changed=resolver.update(uri,ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING,0) },null,null)
+        if (changed!=1) throw destinationFailure("Could not publish MediaStore output")
+        verifyPublishedFile(resolver, uri, size)
+        ensureSaving()
+        return uri
+    } catch (error: Exception) {
+        runCatching { resolver.delete(uri,null,null) }
+        throw error
+    }
+}
+
+private fun destinationFailure(message: String): DownloadFailureException =
+    DownloadFailureException(RecoveryFailure(RecoveryKind.OUTPUT_DESTINATION), message)
+
+private suspend fun writePublishedFile(resolver: ContentResolver, uri: Uri, source: File, expectedSize: Long) {
+    val copied=resolver.openOutputStream(uri,"w")?.use { copyOutput(source,it) }
+        ?: throw destinationFailure("Cannot write output file")
+    if (expectedSize<=0 || copied!=expectedSize) throw destinationFailure("Saved file size does not match source")
+}
+
+private fun verifyPublishedFile(resolver: ContentResolver, uri: Uri, expectedSize: Long) {
+    val descriptor=resolver.openAssetFileDescriptor(uri,"r")
+        ?: throw destinationFailure("Cannot reopen saved output file")
+    descriptor.use {
+        val size=it.length
+        // A provider that pipes data may not report a length. We already counted the bytes written.
+        if (size>=0 && size!=expectedSize) throw destinationFailure("Saved file size does not match source")
+    }
+}
+
+private suspend fun copyOutput(file: File, output: OutputStream): Long {
+    var copied=0L
+    file.inputStream().use { input ->
+        val buffer=ByteArray(65536)
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val count=input.read(buffer)
+            if (count<0) break
+            output.write(buffer,0,count)
+            copied+=count
+        }
+    }
+    return copied
 }

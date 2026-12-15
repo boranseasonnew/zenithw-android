@@ -13,7 +13,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +28,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import space.zenithw.app.icons.ContentCopy
+import space.zenithw.app.icons.DeleteOutline
+import space.zenithw.app.icons.Save
+import space.zenithw.app.icons.Stop
+import space.zenithw.app.icons.Terminal
 
 @Composable
 fun TerminalWorkspace(model: ZenithViewModel, screen: ScreenState, onQueuedDownload: () -> Unit) {

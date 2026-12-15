@@ -48,7 +48,7 @@ class LocalToolWorker(context: Context,params: WorkerParameters): CoroutineWorke
                     var output: Uri?=null
                     try {
                         val mode=inputData.getString("mode") ?: error("mode")
-                        val extension=when(mode) { "remux_mp4","trim","trim_exact","mute","attach","burn" -> "mp4";"remux_mkv" -> "mkv";else -> mode }
+                        val extension = LocalMediaTools.outputExtension(mode)
                         require(extension.matches(Regex("[a-z0-9]{2,5}")))
                         output=android.provider.DocumentsContract.createDocument(applicationContext.contentResolver,parent,"application/octet-stream","Zenith-${java.util.UUID.randomUUID()}.$extension") ?: error("output")
                         LocalMediaTools(applicationContext).execute(request(source,output)) { percent ->

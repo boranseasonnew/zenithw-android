@@ -364,6 +364,39 @@ class ReleaseSmokeTest {
         captureUi("bulk-workspace")
     }
 
+    @Test fun remuxConvertAndProfilesOpenSeparately() {
+        val previousLanguage = app.store.language
+        try {
+            app.store.language = "tr"
+            app.startActivity(android.content.Intent(app, MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            openSettingsRoot()
+            scrollToLabel("Araçlar")
+            clickLabel("Araçlar")
+            assertTrue(settledBounds("Remux").top < settledBounds("Convert").top)
+            assertFalse(nodes().any { it.text?.toString() == "Profiller ve dosya adları" && it.isVisibleToUser })
+            clickLabel("Remux")
+            waitForLabel("Yerel dosya seç")
+            captureUi("remux-sheet")
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            clickLabel("Convert")
+            waitForLabel("Yerel dosya seç")
+            captureUi("convert-sheet")
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            openSettingsRoot()
+            scrollToLabel("Hazır profiller")
+            clickLabel("Hazır profiller")
+            waitForLabel("Akıllı mod önerileri")
+            assertEquals(800 to 600, ImageResize.dimensions(1600, 1200, "800", "", true))
+            assertEquals(640 to 240, ImageResize.dimensions(1600, 1200, "640", "240", false))
+            assertTrue(runCatching { ImageResize.dimensions(1600, 1200, "8192", "8192", false) }.isFailure)
+            assertEquals(12, AppLanguage.choices.size)
+            assertEquals(12, AppLanguage.choices.map { AppLanguage.context(app, it.first).getString(R.string.image_tool_title) }.distinct().size)
+        } finally {
+            app.store.language = previousLanguage
+        }
+    }
+
     @Test fun sealWorkspaceControls() {
         val previousPreview=app.store.showMediaPreview
         val previousConfigure=app.store.configureBeforeDownload
@@ -383,11 +416,13 @@ class ReleaseSmokeTest {
                 android.os.Bundle().apply { putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,"https://example.org/video") }))
             // A complete pasted URL now opens configuration without a second tap.
             waitForLabel("İndirmeyi ayarla")
-            for (label in listOf("Video", "Ses", "Altyazı", "Kalite", "Dosya biçimi", "İptal", "İndir")) {
+            for (label in listOf("Video", "Ses", "Altyazı", "Biçim ve kalite", "İptal", "İndir")) {
                 assertTrue("Initial download control is visible: $label", waitForLabel(label).isVisibleToUser)
             }
             assertFalse(nodes().any { it.text?.toString() == "Özel yt-dlp seçenekleri" && it.isVisibleToUser })
+            assertFalse(nodes().any { it.text?.toString() == "Kalite" && it.isVisibleToUser })
             captureUi("configure-before-metadata")
+            clickLabel("Biçim ve kalite")
             clickLabel("Kalite");clickLabel("720p");waitForLabel("720p")
             clickLabel("Dosya biçimi");clickLabel("MKV");waitForLabel("MKV")
             clickLabel("Ses");waitForLabel("Ses biçimi")

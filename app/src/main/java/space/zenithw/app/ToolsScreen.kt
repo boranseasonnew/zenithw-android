@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,10 +28,12 @@ import kotlinx.coroutines.withContext
     val texts=LocalAppContext.current
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
+    var imageConverter by rememberSaveable { mutableStateOf(false) }
     var source by rememberSaveable { mutableStateOf(model.toolSource.orEmpty()) }
     var batchSources by rememberSaveable { mutableStateOf(listOf<String>()) }
     var subtitle by rememberSaveable { mutableStateOf("") }
     var mode by rememberSaveable { mutableStateOf("remux_mp4") }
+    var mediaTool by rememberSaveable { mutableStateOf(if (model.toolSource == null) null else "remux") }
     var preset by rememberSaveable { mutableStateOf("balanced") }
     var resolution by rememberSaveable { mutableIntStateOf(480) }
     var bitrate by rememberSaveable { mutableIntStateOf(192) }
@@ -54,10 +58,6 @@ import kotlinx.coroutines.withContext
     var restore by remember { mutableStateOf<SettingsBackup.Preview?>(null) }
     var candidates by remember { mutableStateOf<List<StorageGuard.Candidate>?>(null) }
     var available by remember { mutableLongStateOf(0) }
-    var template by rememberSaveable { mutableStateOf(FilenamePolicy.DEFAULT) }
-    var folder by rememberSaveable { mutableStateOf(model.app.store.defaultOptions.outputFolder) }
-    var smart by rememberSaveable { mutableStateOf(model.app.store.smartEnabled) }
-    var oneTap by rememberSaveable { mutableStateOf(model.app.store.oneTapShare) }
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if(uri!=null) runCatching {
             context.contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -131,26 +131,92 @@ import kotlinx.coroutines.withContext
     }
     LaunchedEffect(Unit) {
         available=withContext(Dispatchers.IO) { context.cacheDir.usableSpace }
+    }
+    LaunchedEffect(mediaTool) {
+        if (mediaTool == null || caps != null) return@LaunchedEffect
+        capabilityError = false
         runCatching { withContext(Dispatchers.IO) { model.app.engine.runtimeVersion();LocalMediaTools(context).capabilities() } }
             .onSuccess { caps=it }.onFailure { capabilityError=true }
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         item { Text(texts.getString(R.string.feature_tools),style=MaterialTheme.typography.headlineLarge) }
         item {
-            ExpandableSection(texts.getString(R.string.feature_converter),texts.getString(R.string.feature_local_only)) {
+            MediaToolCard(texts.getString(R.string.tool_remux_title), texts.getString(R.string.tool_remux_summary)) {
+                mode = "remux_mp4"
+                mediaTool = "remux"
+            }
+        }
+        item {
+            MediaToolCard(texts.getString(R.string.tool_convert_title), texts.getString(R.string.tool_convert_summary)) {
+                mode = "mp4"
+                mediaTool = "convert"
+            }
+        }
+        item {
+            MediaToolCard(texts.getString(R.string.image_tool_title), texts.getString(R.string.image_tool_summary)) {
+                imageConverter = true
+            }
+        }
+        item {
+                task?.let { current ->
+                    val percent=current.progress.getInt("percent",0)
+                    if(!current.state.isFinished) {
+                        LinearProgressIndicator(progress={ percent/100f },modifier=Modifier.fillMaxWidth())
+                        TextButton(onClick={ manager.cancelUniqueWork(LocalToolWorker.NAME) }) { Text(texts.getString(R.string.cancel_download)) }
+                    } else { Text(texts.getString(if(current.state==WorkInfo.State.SUCCEEDED) R.string.feature_done else R.string.feature_failed))
+                        if(current.state==WorkInfo.State.SUCCEEDED) current.outputData.getString("uri")?.let { uri -> TextButton(onClick={ runCatching { openFiles(context,listOf(uri),false) }.onFailure { model.showMessage(texts.getString(R.string.no_opener)) } }) { Text(texts.getString(R.string.open)) } }
+                        if(current.outputData.keyValueMap.containsKey("completed")) Text("✓ ${current.outputData.getInt("completed",0)} · × ${current.outputData.getInt("failed",0)}") }
+                }
+        }
+        item {
+            ExpandableSection(texts.getString(R.string.feature_backup),texts.getString(R.string.feature_backup_hint)) {
+                OptionSwitch(texts.getString(R.string.feature_backup_library),value=backupLibrary) { backupLibrary=it }
+                TextButton(onClick={ backupOutput.launch("zenith-settings-${BuildConfig.VERSION_NAME.substringBefore('-')}.json") }) { Text(texts.getString(R.string.feature_export)) }
+                TextButton(onClick={ backupInput.launch(arrayOf("application/json","text/plain","application/octet-stream")) }) { Text(texts.getString(R.string.feature_restore)) }
+            }
+        }
+        item {
+            ExpandableSection(texts.getString(R.string.feature_storage),mediaSize(available)) {
+                Text(texts.getString(R.string.feature_storage_hint),style=MaterialTheme.typography.bodySmall)
+                TextButton(onClick={ scope.launch { candidates=withContext(Dispatchers.IO) { StorageGuard(context,model.app.store).abandoned() } } }) { Text(texts.getString(R.string.feature_review_cleanup)) }
+            }
+        }
+    }
+    if (imageConverter) ImageConverterSheet { imageConverter = false }
+    if (mediaTool != null) {
+        ModalBottomSheet(
+            onDismissRequest = { mediaTool = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = Panel,
+            contentColor = Silver,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(texts.getString(if (mediaTool == "remux") R.string.tool_remux_title else R.string.tool_convert_title),
+                    style = MaterialTheme.typography.headlineSmall)
+                Text(texts.getString(R.string.feature_local_only), color = Muted)
                 OutlinedButton(onClick={ picker.launch(arrayOf("video/*","audio/*","text/*","application/octet-stream")) },enabled=!busy) { Text(texts.getString(R.string.feature_import_file)) }
                 OutlinedButton(onClick={ batchPicker.launch(arrayOf("video/*","audio/*")) },enabled=!busy) { Text(texts.getString(R.string.feature_batch_files)) }
                 if(batchSources.isNotEmpty()) Text(batchSources.size.toString())
                 if(source.isNotBlank()) Text(Uri.parse(source).lastPathSegment.orEmpty().takeLast(100),style=MaterialTheme.typography.bodySmall)
                 if(caps==null) Text(texts.getString(if(capabilityError) R.string.feature_error_engine else R.string.queued_preparing),color=Muted)
-                val modes=listOf("remux_mp4" to "MP4 · "+texts.getString(R.string.feature_copy),"remux_mkv" to "MKV · "+texts.getString(R.string.feature_copy),"mp4" to "MP4 · H.264",
+                val remuxFormats = LocalMediaTools.remuxContainers.keys.map { ext ->
+                    "remux_$ext" to ext.uppercase(java.util.Locale.ROOT)
+                }
+                val modes = (remuxFormats + listOf("mp4" to "MP4 · H.264",
                     "mp3" to "MP3","m4a" to "M4A","wav" to "WAV","flac" to "FLAC",
                     "mute" to texts.getString(R.string.feature_mute),"trim" to texts.getString(R.string.feature_trim),
                     "trim_exact" to texts.getString(R.string.feature_exact_cuts),"gif" to "GIF","webp" to "WebP","srt" to "SRT","vtt" to "VTT",
-                    "attach" to texts.getString(R.string.feature_attach),"burn" to texts.getString(R.string.feature_burn))
-                    .filter { caps?.supports(it.first)==true }
+                    "attach" to texts.getString(R.string.feature_attach),"burn" to texts.getString(R.string.feature_burn)))
+                    .filter { (it.first.startsWith("remux_") == (mediaTool == "remux")) && caps?.supports(it.first)==true }
+                LaunchedEffect(modes, mode) {
+                    if (modes.isNotEmpty() && modes.none { it.first == mode }) mode = modes.first().first
+                }
                 if(modes.isNotEmpty()) OptionPicker(texts.getString(R.string.feature_output),modes,mode) { mode=it }
-                Choices(listOf("fast" to texts.getString(R.string.feature_fast),"balanced" to texts.getString(R.string.feature_balanced),"quality" to texts.getString(R.string.feature_quality)),preset) { preset=it }
+                if (mediaTool == "convert") Choices(listOf("fast" to texts.getString(R.string.feature_fast),"balanced" to texts.getString(R.string.feature_balanced),"quality" to texts.getString(R.string.feature_quality)),preset) { preset=it }
                 if(mode in setOf("mp4","burn","gif","webp")) OptionPicker(texts.getString(R.string.feature_resolution),listOf(240,360,480).map { it.toString() to "${it}p" },resolution.toString()) { resolution=it.toInt() }
                 if(mode in setOf("mp3","m4a","mp4","burn")) OptionPicker(texts.getString(R.string.feature_bitrate),listOf(96,128,192,256,320).map { it.toString() to "${it} kbps" },bitrate.toString()) { bitrate=it.toInt() }
                 if(mode in setOf("mp4","burn")) OptionPicker(texts.getString(R.string.feature_video_bitrate),listOf(0,1000,2500,5000,8000).map { it.toString() to if(it==0) texts.getString(R.string.feature_auto) else "${it} kbps" },videoBitrate.toString()) { videoBitrate=it.toInt() }
@@ -182,56 +248,31 @@ import kotlinx.coroutines.withContext
                 }
                 if(mode in setOf("attach","burn")) OutlinedButton(onClick={ subtitlePicker.launch(arrayOf("text/*","application/octet-stream")) }) { Text(texts.getString(R.string.feature_subtitle)) }
                 Button(onClick={
-                    val extension=when(mode) { "remux_mp4","trim","trim_exact","mute","attach","burn" -> "mp4";"remux_mkv" -> "mkv";else -> mode }
+                    val extension = LocalMediaTools.outputExtension(mode)
                     if(runCatching { request(Uri.parse("content://pending/output")) }.isFailure) model.showMessage(texts.getString(R.string.options_invalid))
                     else if(batchSources.isNotEmpty()) batchOutput.launch(null) else outputPicker.launch("Zenith-${System.currentTimeMillis()}.$extension")
                 },enabled=source.isNotBlank() && !busy && caps?.supports(mode)==true) { Text(texts.getString(R.string.feature_export)) }
-                task?.let { current ->
-                    val percent=current.progress.getInt("percent",0)
-                    if(!current.state.isFinished) {
-                        LinearProgressIndicator(progress={ percent/100f },modifier=Modifier.fillMaxWidth())
-                        TextButton(onClick={ manager.cancelUniqueWork(LocalToolWorker.NAME) }) { Text(texts.getString(R.string.cancel_download)) }
-                    } else { Text(texts.getString(if(current.state==WorkInfo.State.SUCCEEDED) R.string.feature_done else R.string.feature_failed))
-                        if(current.state==WorkInfo.State.SUCCEEDED) current.outputData.getString("uri")?.let { uri -> TextButton(onClick={ runCatching { openFiles(context,listOf(uri),false) }.onFailure { model.showMessage(texts.getString(R.string.no_opener)) } }) { Text(texts.getString(R.string.open)) } }
-                        if(current.outputData.keyValueMap.containsKey("completed")) Text("✓ ${current.outputData.getInt("completed",0)} · × ${current.outputData.getInt("failed",0)}") }
-                }
-            }
-        }
-        item {
-            ExpandableSection(texts.getString(R.string.feature_profiles),texts.getString(R.string.feature_profiles_hint)) {
-                OptionSwitch(texts.getString(R.string.feature_smart),value=smart) { smart=it;model.app.store.smartEnabled=it }
-                OptionSwitch(texts.getString(R.string.feature_one_tap),texts.getString(R.string.feature_one_tap_hint),oneTap) { oneTap=it;model.app.store.oneTapShare=it }
-                OutlinedTextField(template,{ template=it.take(250) },label={ Text(texts.getString(R.string.feature_filename)) },modifier=Modifier.fillMaxWidth())
-                Text(runCatching { FilenamePolicy.preview(template) }.getOrDefault(texts.getString(R.string.options_invalid)),style=MaterialTheme.typography.bodySmall)
-                Text(FilenamePolicy.variables.keys.joinToString(" · ") { "{$it}" },style=MaterialTheme.typography.bodySmall,color=Muted)
-                OutlinedTextField(folder,{ folder=it.take(80) },label={ Text(texts.getString(R.string.feature_folder)) },modifier=Modifier.fillMaxWidth())
-                Button(onClick={ runCatching {
-                    val o=model.app.store.defaultOptions.copy(filenameTemplate=FilenamePolicy.compile(template),outputFolder=FilenamePolicy.folder(folder))
-                    model.defaults(o)
-                }.onFailure { model.showMessage(texts.getString(R.string.options_invalid)) } }) { Text(texts.getString(R.string.feature_save)) }
-            }
-        }
-        item {
-            ExpandableSection(texts.getString(R.string.feature_backup),texts.getString(R.string.feature_backup_hint)) {
-                OptionSwitch(texts.getString(R.string.feature_backup_library),value=backupLibrary) { backupLibrary=it }
-                TextButton(onClick={ backupOutput.launch("zenith-settings-${BuildConfig.VERSION_NAME.substringBefore('-')}.json") }) { Text(texts.getString(R.string.feature_export)) }
-                TextButton(onClick={ backupInput.launch(arrayOf("application/json","text/plain","application/octet-stream")) }) { Text(texts.getString(R.string.feature_restore)) }
-            }
-        }
-        item {
-            ExpandableSection(texts.getString(R.string.feature_storage),mediaSize(available)) {
-                Text(texts.getString(R.string.feature_storage_hint),style=MaterialTheme.typography.bodySmall)
-                TextButton(onClick={ scope.launch { candidates=withContext(Dispatchers.IO) { StorageGuard(context,model.app.store).abandoned() } } }) { Text(texts.getString(R.string.feature_review_cleanup)) }
             }
         }
     }
     restore?.let { preview -> AlertDialog(onDismissRequest={ restore=null },title={ Text(texts.getString(R.string.feature_restore)) },
         text={ Text(texts.getString(R.string.feature_restore_hint)+"\n${preview.profiles}") },confirmButton={ TextButton(onClick={
             scope.launch { runCatching { withContext(Dispatchers.IO) { SettingsBackup(context,model.app.store).restore(preview) } }
-                .onSuccess { model.reloadPreferences();smart=model.app.store.smartEnabled }.onFailure { model.showMessage(texts.getString(R.string.feature_backup_invalid)) };restore=null }
+                .onSuccess { model.reloadPreferences() }.onFailure { model.showMessage(texts.getString(R.string.feature_backup_invalid)) };restore=null }
         }) { Text(texts.getString(R.string.feature_restore)) } },dismissButton={ TextButton(onClick={ restore=null }) { Text(texts.getString(R.string.cancel_download)) } }) }
     candidates?.let { reviewed -> AlertDialog(onDismissRequest={ candidates=null },title={ Text(texts.getString(R.string.feature_storage)) },
         text={ Text(texts.getString(R.string.feature_cleanup_warning)+"\n${reviewed.size} · ${mediaSize(reviewed.sumOf { it.bytes })}") },
         confirmButton={ TextButton(onClick={ scope.launch { withContext(Dispatchers.IO) { StorageGuard(context,model.app.store).cleanup(reviewed) };candidates=null } }) { Text(texts.getString(R.string.feature_delete)) } },
         dismissButton={ TextButton(onClick={ candidates=null }) { Text(texts.getString(R.string.cancel_download)) } }) }
+}
+
+
+@Composable
+private fun MediaToolCard(title: String, summary: String, onOpen: () -> Unit) {
+    Surface(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Panel) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = Muted)
+        }
+    }
 }

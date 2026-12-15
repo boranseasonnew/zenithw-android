@@ -27,10 +27,11 @@ data class AppReleaseResult(
     val status: AppReleaseStatus,
     val currentVersion: String,
     val latestVersion: String?,
-    val url: String
+    val url: String,
+    val asset: AppUpdateAsset? = null,
 )
 
-/** A manual version check, never an APK downloader or installer. */
+data class AppUpdateAsset(val url: String, val bytes: Long, val sha256: String, val version: String)
 object AppReleaseChecker {
     const val RELEASES_PAGE = "https://github.com/boranseasonnew/zenithw-android/releases"
     const val FDROID_PAGE = "https://f-droid.org/packages/space.zenithw.app.fdroid/"
@@ -68,20 +69,30 @@ object AppReleaseChecker {
             // Stable assets are named and package/signature-verified by the
             // repository's prepare_release.py before publication. Never offer
             // a debug, F-Droid, unsigned, or incompatible ABI build here.
-            val compatibleNames = abis.map { "Zenith-$latestName-stable-$it.apk" }.toSet()
-            val hasCompatibleApk = (0 until assets.length()).any { index ->
-                val asset = assets.optJSONObject(index) ?: return@any false
-                asset.optString("name") in compatibleNames && asset.optLong("size", 0) > 0
-            }
-            if (!hasCompatibleApk) throw IOException("No compatible stable Android package was found.")
+            val byName = (0 until assets.length()).mapNotNull(assets::optJSONObject)
+                .associateBy { it.optString("name") }
+            val compatible = abis.firstNotNullOfOrNull { abi ->
+                val name = "Zenith-$latestName-stable-$abi.apk"
+                byName[name]?.let { asset -> releaseAsset(tag, latestName, name, asset) }
+            } ?: throw IOException("No compatible verified stable Android package was found.")
             val order = current.zip(latest).firstOrNull { (a, b) -> a != b }?.let { (a, b) -> a.compareTo(b) } ?: 0
             val result = AppReleaseResult(
                 when { order < 0 -> AppReleaseStatus.AVAILABLE; order > 0 -> AppReleaseStatus.AHEAD; else -> AppReleaseStatus.CURRENT },
-                currentVersion, latestName, "$RELEASES_PAGE/tag/$tag"
+                currentVersion, latestName, "$RELEASES_PAGE/tag/$tag", compatible
             )
             cached = result; cacheKey = key; cachedAt = SystemClock.elapsedRealtime()
             result
         }
+    }
+
+    internal fun releaseAsset(tag: String, version: String, name: String, asset: JSONObject): AppUpdateAsset? {
+        if (tag != "v$version" && tag != version) return null
+        if (!name.matches(Regex("""Zenith-[0-9.]+-stable-(arm64-v8a|armeabi-v7a|x86_64)\.apk"""))) return null
+        val size = asset.optLong("size")
+        val digest = asset.optString("digest").takeIf { it.matches(Regex("sha256:[0-9a-f]{64}")) } ?: return null
+        val url = "$RELEASES_PAGE/download/$tag/$name"
+        if (asset.optString("browser_download_url") != url || size !in 1..200L * 1024 * 1024) return null
+        return AppUpdateAsset(url, size, digest.removePrefix("sha256:"), version)
     }
 
     private fun version(raw: String): List<Long>? {

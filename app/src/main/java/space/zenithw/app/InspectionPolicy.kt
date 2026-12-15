@@ -2,6 +2,17 @@ package space.zenithw.app
 
 /** Bounded discovery, with an explicit patient retry for slow sites. Not a throughput claim. */
 object InspectionPolicy {
+    private const val WORKER_IDLE_PROBE_MS = 110_000L
+
+    // Near the worker's 120 s idle exit, verify it with a local ping before
+    // posting an extraction command. A ping never opens the source.
+    fun shouldProbeWorker(lastReply: Long, now: Long): Boolean =
+        now - lastReply >= WORKER_IDLE_PROBE_MS
+
+    fun remainingMillis(deadline: Long, now: Long): Long = (deadline - now).coerceAtLeast(0)
+
+    fun downloadPreviewWaitMillis(deadline: Long, now: Long): Long = remainingMillis(deadline, now).coerceAtMost(2_500L)
+
     fun socketTimeout(slow: Boolean)=if(slow) 20 else 8
     fun totalTimeoutMillis(slow: Boolean)=if(slow) 90000L else 35000L
     fun extractorRetries(slow: Boolean)=if(slow) 3 else 1

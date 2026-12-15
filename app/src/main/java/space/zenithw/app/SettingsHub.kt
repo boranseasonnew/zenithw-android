@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,12 +36,29 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import space.zenithw.app.icons.AutoAwesome
+import space.zenithw.app.icons.Bookmarks
+import space.zenithw.app.icons.ChevronRight
+import space.zenithw.app.icons.Folder
+import space.zenithw.app.icons.FolderOpen
+import space.zenithw.app.icons.Image
+import space.zenithw.app.icons.Language
+import space.zenithw.app.icons.Memory
+import space.zenithw.app.icons.Palette
+import space.zenithw.app.icons.PlaylistPlay
+import space.zenithw.app.icons.Speed
+import space.zenithw.app.icons.Subtitles
+import space.zenithw.app.icons.Terminal
+import space.zenithw.app.icons.TouchApp
+import space.zenithw.app.icons.Tune
+import space.zenithw.app.icons.Wifi
 
 private data class SettingsCategory(val key: String,val title: String,val detail: String,val icon: ImageVector,val titleResource: Int?=null,val detailResource: Int?=null)
 private val categories=listOf(
     SettingsCategory("engine","İndirme motoru","Otomatik güncelleme ve sürüm kanalı",Icons.Outlined.Memory),
     SettingsCategory("about","Hakkında ve sürüm","ZenithW · ${BuildConfig.VERSION_NAME}",Icons.Outlined.Info),
     SettingsCategory("language","Dil","Uygulama dili",Icons.Outlined.Language),
+    SettingsCategory("tools","","",Icons.Outlined.Tune,R.string.feature_tools,R.string.settings_tools_summary),
     SettingsCategory("appearance","","",Icons.Outlined.Palette,R.string.pref_appearance,R.string.pref_appearance_summary),
     SettingsCategory("interaction","","",Icons.Outlined.TouchApp,R.string.pref_interaction,R.string.pref_interaction_summary),
     SettingsCategory("cookies","Tarayıcı oturumları","Cihazda saklanan çerezler",Icons.Outlined.Lock),
@@ -55,7 +74,7 @@ private val categories=listOf(
     SettingsCategory("terminal","İşlem günlüğü","Motor ve indirme akışını izle",Icons.Outlined.Terminal)
 )
 
-@Composable fun SettingsHub(model: ZenithViewModel,screen: ScreenState,engine: EngineStatus,onCookies: ()->Unit) {
+@Composable fun SettingsHub(model: ZenithViewModel,screen: ScreenState,engine: EngineStatus,onCookies: ()->Unit,onTools: ()->Unit) {
     val texts=LocalAppContext.current
     val context=LocalContext.current
     val focusManager=LocalFocusManager.current
@@ -86,9 +105,9 @@ private val categories=listOf(
             }
             if(category==null) {
                 items(categories,key={ it.key }) { group ->
-                    Surface(onClick={ if(group.key=="cookies") { dismissInput();onCookies() } else navigate(group.key) },
+                    Surface(onClick={ when(group.key) { "cookies" -> { dismissInput();onCookies() }; "tools" -> { dismissInput();onTools() }; else -> navigate(group.key) } },
                         shape=RoundedCornerShape(16.dp),color=Panel,border=BorderStroke(1.dp,Hairline.copy(alpha=.65f))) {
-                        Row(Modifier.fillMaxWidth().heightIn(min=72.dp).padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                             Surface(shape=RoundedCornerShape(12.dp),color=PanelRaised) {
                                 Icon(group.icon,null,tint=Silver,modifier=Modifier.padding(10.dp).size(20.dp))
                             }
@@ -129,7 +148,7 @@ private val categories=listOf(
                                 OptionSwitch(texts.getString(R.string.pref_preview),value=screen.showMediaPreview) { model.preference("showMediaPreview",it) }
                                 OptionSwitch(texts.getString(R.string.pref_history),texts.getString(R.string.pref_history_summary),screen.keepHistory) { model.preference("keepHistory",it) }
                             }
-                            "language" -> OptionPicker("Dil",AppLanguage.choices,screen.language,model::language)
+                            "language" -> OptionPicker(texts.getString(R.string.language),AppLanguage.choices,screen.language,model::language)
                             "engine" -> {
                                 Text(engine.version.ifBlank { texts.getString(R.string.preparing_engine) },style=MaterialTheme.typography.titleMedium)
                                 if (BuildConfig.F_DROID) {
@@ -228,6 +247,8 @@ private val categories=listOf(
                                 OptionSwitch("Bilgi dosyasını kaydet","Kaynak bağlantısını içerebilir.",o.writeInfoJson) { update(o.copy(writeInfoJson=it)) }
                             }
                             "presets" -> {
+                                DownloadProfilePreferences(model)
+                                HorizontalDivider(color = Hairline)
                                 Text(AppLanguage.message(texts,"Profil seçimi mevcut varsayılanları değiştirir. Sonrasında tek tek düzenleyebilirsin."),color=Muted)
                                 listOf("Günlük" to DownloadOptions(),"Müzik" to DownloadOptions(mode=MediaMode.AUDIO,audioFormat="m4a",embedThumbnail=true),"Arşiv" to DownloadOptions(container="mkv",height=0,downloadArchive=true,subtitles=true,embedThumbnail=true),"Az veri" to DownloadOptions(height=480,wifiOnly=true,speedLimitKbps=1000),"Yüksek kalite" to DownloadOptions(height=0,container="mkv",audioFormat="flac")).forEach { (name,value) ->
                                     OutlinedButton(onClick={ update(value);model.showMessage(AppLanguage.message(texts,"{name} profili uygulandı.").replace("{name}",AppLanguage.message(texts,name))) },modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),shape=RoundedCornerShape(16.dp)) { Text(AppLanguage.message(texts,name)) }
@@ -273,3 +294,23 @@ private fun SettingsHeader(category: SettingsCategory?, onBack: () -> Unit) {
     OptionPicker(title,items,selected,onSelect)
 }
 @Composable private fun Pick(title: String,vararg items: Pair<String,String>,selected: String,onSelect: (String)->Unit)=Pick(title,items.toList(),selected,onSelect)
+
+
+@Composable
+private fun DownloadProfilePreferences(model: ZenithViewModel) {
+    val texts = LocalAppContext.current
+    var template by rememberSaveable { mutableStateOf(FilenamePolicy.DEFAULT) }
+    var folder by rememberSaveable { mutableStateOf(model.app.store.defaultOptions.outputFolder) }
+    var smart by rememberSaveable { mutableStateOf(model.app.store.smartEnabled) }
+    var oneTap by rememberSaveable { mutableStateOf(model.app.store.oneTapShare) }
+    OptionSwitch(texts.getString(R.string.feature_smart),value=smart) { smart=it;model.app.store.smartEnabled=it }
+    OptionSwitch(texts.getString(R.string.feature_one_tap),texts.getString(R.string.feature_one_tap_hint),oneTap) { oneTap=it;model.app.store.oneTapShare=it }
+    OutlinedTextField(template,{ template=it.take(250) },label={ Text(texts.getString(R.string.feature_filename)) },modifier=Modifier.fillMaxWidth())
+    Text(runCatching { FilenamePolicy.preview(template) }.getOrDefault(texts.getString(R.string.options_invalid)),style=MaterialTheme.typography.bodySmall)
+    Text(FilenamePolicy.variables.keys.joinToString(" · ") { "{$it}" },style=MaterialTheme.typography.bodySmall,color=Muted)
+    OutlinedTextField(folder,{ folder=it.take(80) },label={ Text(texts.getString(R.string.feature_folder)) },modifier=Modifier.fillMaxWidth())
+    Button(onClick={ runCatching {
+        val o=model.app.store.defaultOptions.copy(filenameTemplate=FilenamePolicy.compile(template),outputFolder=FilenamePolicy.folder(folder))
+        model.defaults(o)
+    }.onFailure { model.showMessage(texts.getString(R.string.options_invalid)) } }) { Text(texts.getString(R.string.feature_save)) }
+ }

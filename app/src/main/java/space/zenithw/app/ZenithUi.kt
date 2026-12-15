@@ -21,7 +21,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +43,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import space.zenithw.app.icons.ContentPaste
+import space.zenithw.app.icons.ExpandLess
+import space.zenithw.app.icons.ExpandMore
+import space.zenithw.app.icons.FileDownload
+import space.zenithw.app.icons.Link
+import space.zenithw.app.icons.OpenInNew
 
 private val CardShape=RoundedCornerShape(26.dp)
 
@@ -83,7 +92,7 @@ private val CardShape=RoundedCornerShape(26.dp)
     }
     Scaffold(containerColor=Ink,snackbarHost={ SnackbarHost(snackbar) },topBar={
         WorkspaceHeader(screen.tab,jobs.count { it.state in setOf(JobState.QUEUED,JobState.RUNNING,JobState.SAVING) },
-            { navigate(0) },{ finishInput();model.library(it) },{ navigate(2) },{ navigate(4) },{ navigate(5) })
+            { navigate(0) },{ finishInput();model.library(it) },{ navigate(2) },{ navigate(4) })
     }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).navigationBarsPadding().imePadding()) {
             AnimatedContent(screen.tab,transitionSpec={
@@ -107,7 +116,7 @@ private val CardShape=RoundedCornerShape(26.dp)
                             3 -> AboutScreen { navigate(2) }
                             4 -> TerminalWorkspace(model,screen,onQueuedDownload)
                             5 -> ToolsScreen(model)
-                            else -> SettingsHub(model,screen,engine,{ cookies=true })
+                            else -> SettingsHub(model,screen,engine,{ cookies=true }, { navigate(5) })
                         }
                     }
                 }
@@ -116,7 +125,7 @@ private val CardShape=RoundedCornerShape(26.dp)
     }
     if(screen.playlistEntries.isNotEmpty()) PlaylistSelectionSheet(screen.playlistEntries,model::dismissPlaylist,submitting=screen.submitting) { indices -> onQueuedDownload();model.enqueuePlaylist(indices) }
     val panelId=screen.analysisId
-    key(panelId) { screen.preview?.let { DownloadSheet(it,screen.profiles.firstOrNull { p -> p.id==screen.cookieId }?.host,
+    key(panelId) { screen.preview?.let { DownloadSheet(it,model.cookieHostFor(it.url, screen),
         smartSuggestion(model.app.store,it,model.app.store.defaultOptions),model::downloadChoices,{ model.dismissPreview(panelId) },onDownload,model::loadPlaylist,submitting=screen.submitting,
         analyzing=screen.analyzing,analysisError=screen.analysisError,onRefreshInfo=model::refreshInfo,onCancelAnalysis=model::cancelAnalysis,
         inspectSlow=screen.inspectSlow,onRendered={ event -> model.analysisRendered(panelId,event) },

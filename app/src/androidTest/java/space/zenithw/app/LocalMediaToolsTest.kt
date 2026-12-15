@@ -36,6 +36,34 @@ class LocalMediaToolsTest {
             return JSONObject(native("libffprobe.so",listOf("-v","error","-show_streams","-show_format","-of","json",local.absolutePath)))
         } finally { local.delete() }
     }
+    @Test fun imageConverterResizesAndKeepsSource() = runBlocking {
+        if (android.os.Build.VERSION.SDK_INT < 29) return@runBlocking
+        val resolver = app.contentResolver
+        val documents = mutableListOf<Uri>()
+        fun file(ext: String) = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "zenith-image-fixture-" + UUID.randomUUID() + ".$ext")
+            put(MediaStore.MediaColumns.MIME_TYPE, if (ext == "jpg") "image/jpeg" else "image/png")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/ZenithW-Test")
+        })!!.also(documents::add)
+        try {
+            val source = file("png")
+            val bitmap = android.graphics.Bitmap.createBitmap(96, 72, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.BLUE)
+            try {
+                resolver.openOutputStream(source)!!.use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { bitmap.recycle() }
+            val before = resolver.openInputStream(source)!!.use { it.readBytes() }
+            val destination = file("jpg")
+            ImageResize.export(resolver, source, destination, "48", "", true, "jpg", 90)
+            val result = checkNotNull(resolver.openInputStream(destination)?.use { android.graphics.BitmapFactory.decodeStream(it) })
+            try {
+                assertEquals(48, result.width)
+                assertEquals(36, result.height)
+            } finally { result.recycle() }
+            assertArrayEquals(before, resolver.openInputStream(source)!!.use { it.readBytes() })
+        } finally { documents.forEach { resolver.delete(it, null, null) } }
+    }
+
     @Test fun videoRemuxTrimAnimationSubtitlesAndCancellation()=runBlocking {
         if(android.os.Build.VERSION.SDK_INT<29) return@runBlocking
         app.engine.runtimeVersion();val tools=LocalMediaTools(app);val caps=tools.capabilities()
@@ -56,6 +84,15 @@ class LocalMediaToolsTest {
             android.util.Log.i("ZenithMediaTest","CASE remux_mkv");val mkv=document("mkv");tools.execute(LocalMediaTools.Request(input,mkv,"remux_mkv")) {}
             android.util.Log.i("ZenithMediaTest","CASE remux_mp4");val remuxed=document("mp4");tools.execute(LocalMediaTools.Request(mkv,remuxed,"remux_mp4")) {}
             assertEquals(2,probe(remuxed).getJSONArray("streams").length())
+            for (extension in listOf("mov", "ts", "m4a")) {
+                val output = document(extension)
+                val mode = "remux_$extension"
+                assertTrue(mode, caps.supports(mode))
+                tools.execute(LocalMediaTools.Request(input, output, mode)) {}
+                val codecs = probe(output).getJSONArray("streams")
+                assertEquals(if (extension == "m4a") 1 else 2, codecs.length())
+                assertTrue((0 until codecs.length()).any { codecs.getJSONObject(it).getString("codec_name") == "aac" })
+            }
             android.util.Log.i("ZenithMediaTest","CASE mute");val muted=document("mp4");tools.execute(LocalMediaTools.Request(input,muted,"mute")) {}
             val streams=probe(muted).getJSONArray("streams")
             assertTrue((0 until streams.length()).none { streams.getJSONObject(it).getString("codec_type")=="audio" })

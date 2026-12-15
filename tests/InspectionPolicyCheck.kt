@@ -4,7 +4,14 @@ fun main() {
     var count=0
     fun expect(value: Boolean) { check(value);count++ }
     fun rejects(block: ()->Unit) { expect(runCatching(block).isFailure) }
+    expect(InspectionPolicy.downloadPreviewWaitMillis(35_000L, 10_000L) == 2_500L)
+    expect(InspectionPolicy.downloadPreviewWaitMillis(35_000L, 34_000L) == 1_000L)
+    expect(InspectionPolicy.downloadPreviewWaitMillis(35_000L, 35_001L) == 0L)
     expect(InspectionPolicy.socketTimeout(false)==8)
+    expect(!InspectionPolicy.shouldProbeWorker(lastReply=500L, now=110_499L))
+    expect(InspectionPolicy.shouldProbeWorker(lastReply=500L, now=110_500L))
+    expect(InspectionPolicy.remainingMillis(deadline=35_000L, now=29_000L)==6_000L)
+    expect(InspectionPolicy.remainingMillis(deadline=35_000L, now=36_000L)==0L)
     expect(InspectionPolicy.totalTimeoutMillis(false)<InspectionPolicy.totalTimeoutMillis(true))
     expect(!InspectionPolicy.shouldCheckUpdate(false,true,10000,9000,24))
     expect(InspectionPolicy.shouldCheckUpdate(true,false,10000,9000,24))

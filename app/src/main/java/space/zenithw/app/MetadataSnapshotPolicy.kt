@@ -5,11 +5,21 @@ internal object MetadataSnapshotPolicy {
     private const val UNKNOWN_LINK_TTL_MS = 90_000L
     private const val EXPIRY_MARGIN_SECONDS = 30L
 
-    fun fresh(ageMillis: Long, linkExpirySeconds: Long, nowSeconds: Long): Boolean {
-        if (ageMillis !in 0 until PREVIEW_TTL_MS) return false
-        if (linkExpirySeconds == 0L) return ageMillis < UNKNOWN_LINK_TTL_MS
-        return linkExpirySeconds - nowSeconds > EXPIRY_MARGIN_SECONDS
+    enum class Miss {
+        NOT_CACHED, EVICTED, OPTIONS_CHANGED, SESSION_CHANGED, ENGINE_CHANGED, PREVIEW_EXPIRED,
+        UNKNOWN_LINK_AGE, LINK_EXPIRING, COLLECTION, LIVE, TOO_LARGE, UNAVAILABLE,
+        TRANSFER_REJECTED, PLAYLIST, CUSTOM_COMMAND,
     }
+
+    fun staleReason(ageMillis: Long, linkExpirySeconds: Long, nowSeconds: Long): Miss? = when {
+        ageMillis !in 0 until PREVIEW_TTL_MS -> Miss.PREVIEW_EXPIRED
+        linkExpirySeconds == 0L && ageMillis >= UNKNOWN_LINK_TTL_MS -> Miss.UNKNOWN_LINK_AGE
+        linkExpirySeconds != 0L && linkExpirySeconds - nowSeconds <= EXPIRY_MARGIN_SECONDS -> Miss.LINK_EXPIRING
+        else -> null
+    }
+
+    fun fresh(ageMillis: Long, linkExpirySeconds: Long, nowSeconds: Long): Boolean =
+        staleReason(ageMillis, linkExpirySeconds, nowSeconds) == null
 
     // These fields affect extraction. Language/format selection happens later against
     // the complete set of formats and captions already contained in the snapshot.

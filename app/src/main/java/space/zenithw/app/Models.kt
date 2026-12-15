@@ -164,6 +164,15 @@ data class DownloadJob(
     val priority: Int = 0, val queueOrder: Long = createdAt, val favorite: Boolean = false,
     val collection: String = "", val speedBytes: Long = 0, val retryCount: Int = 0, val failureKind: String = ""
 ) {
+    internal fun asQueuedRetry(newId: String, queuedAt: Long) = copy(
+        id = newId,
+        options = if (options.customArguments.isBlank()) options.copy(downloadArchive = false) else options,
+        state = JobState.QUEUED, progress = 0f, retryCount = 0, failureKind = "",
+        detail = "Sırada", phase = "queued", progressKnown = false, etaSeconds = -1,
+        bytesDownloaded = 0, totalBytes = 0, speedBytes = 0,
+        createdAt = queuedAt, queueOrder = queuedAt, files = emptyList(), notes = emptyList(),
+    )
+
     fun json() = JSONObject().apply {
         put("id",id); put("url",url); put("title",title); put("thumbnail",thumbnail)
         put("options",options.json()); put("state",state.name); put("progress",progress)

@@ -85,6 +85,9 @@ class MetadataOptimizationTest {
         assertFalse(MetadataSnapshotPolicy.fresh(240_000L, now + 30, now))
         assertFalse(MetadataSnapshotPolicy.fresh(300_000L, now + 300, now))
         assertFalse(MetadataSnapshotPolicy.fresh(-1, now + 300, now))
+        assertEquals(MetadataSnapshotPolicy.Miss.UNKNOWN_LINK_AGE, MetadataSnapshotPolicy.staleReason(90_000, 0, now))
+        assertEquals(MetadataSnapshotPolicy.Miss.LINK_EXPIRING, MetadataSnapshotPolicy.staleReason(1_000, now + 30, now))
+        assertEquals(MetadataSnapshotPolicy.Miss.PREVIEW_EXPIRED, MetadataSnapshotPolicy.staleReason(300_000, now + 600, now))
     }
 
 
@@ -210,13 +213,48 @@ class MetadataOptimizationTest {
         }
     }
 
+    @Test fun downloadSharesRunningPreviewWithoutARedundantSourceRequest() = runBlocking {
+        val media = instrumentation.context.assets.open("download-fixture.mp4").use { it.readBytes() }
+        val release = java.util.concurrent.CountDownLatch(1)
+        val directory = java.io.File(app.cacheDir, "preview-handoff-${System.nanoTime()}").apply { mkdirs() }
+        MetadataFixture(media = media, beforeRespond = { path ->
+            if (path == "/captioned-handoff") release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        }).use { fixture ->
+            try {
+                val options = DownloadOptions()
+                app.engine.inspect(fixture.origin + "/captioned-reference", null, options)
+                val sourceRequests = fixture.requestsFor("/captioned-reference")
+                val url = fixture.origin + "/captioned-handoff"
+                val preview = async(Dispatchers.IO) { app.engine.inspect(url, null, options) }
+                withTimeout(10_000) { while (fixture.requestsFor("/captioned-handoff") == 0) delay(20) }
+                assertTrue(app.engine.isInspectionInFlight(preview))
+                val job = DownloadJob(url = url, title = "Fixture", options = options)
+                val download = async(Dispatchers.IO) { app.engine.download(job, directory, {}, { _, _, _ -> }) }
+                withTimeout(10_000) {
+                    while (app.store.taskLogs.value[job.id].orEmpty().none { "event=metadata_wait_start" in it }) delay(20)
+                }
+                release.countDown()
+                assertTrue(withTimeout(15_000) { preview.await() }.metadataReady)
+                assertFalse(withTimeout(15_000) { download.await() }.archiveSkipped)
+                assertEquals(sourceRequests, fixture.requestsFor("/captioned-handoff"))
+                val perf = app.store.taskLogs.value[job.id].orEmpty()
+                assertTrue(perf.any { "metadata_wait outcome=completed" in it })
+                assertTrue(perf.any { "snapshot_cache outcome=hit" in it })
+                assertTrue(perf.any { "download_first_stdout attempt=1" in it })
+            } finally {
+                release.countDown()
+                directory.deleteRecursively()
+            }
+        }
+    }
+
     @Test fun sourceFailureRetainsRuntimeAndPlaylistCacheAvoidsAnotherRequest()=runBlocking {
         MetadataFixture().use { fixture ->
             assertNotNull(runCatching { app.engine.inspect(fixture.origin+"/fail",null,DownloadOptions()) }.exceptionOrNull())
             app.store.clearLogs()
             val recovered=app.engine.inspect(fixture.origin+"/recovered",null,DownloadOptions())
             assertTrue(recovered.metadataReady)
-            assertTrue(app.store.logs.value.any { "event=python_import ms=0" in it })
+            assertTrue(app.store.logs.value.any { "event=python_reused" in it })
             val playlist=app.engine.playlist(fixture.origin+"/collection",null,DownloadOptions())
             assertTrue(playlist.isNotEmpty())
             val count=fixture.requests.get()

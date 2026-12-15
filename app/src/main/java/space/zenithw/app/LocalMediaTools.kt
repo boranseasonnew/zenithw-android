@@ -16,7 +16,20 @@ import kotlin.coroutines.coroutineContext
 class LocalMediaTools(private val context: Context) {
     private val inputPolicy=listOf("-protocol_whitelist","file,pipe","-format_whitelist","mov,matroska,webm,mp3,aac,wav,flac,ogg,srt,webvtt,gif,webp,webp_pipe,mpegts,avi,asf,flv")
     private val native=File(context.applicationInfo.nativeLibraryDir)
-    data class Capabilities(val encoders: Set<String>,val filters: Set<String>) {
+    companion object {
+        val remuxContainers = linkedMapOf(
+            "mp4" to "mp4", "mkv" to "matroska", "mov" to "mov", "webm" to "webm",
+            "avi" to "avi", "ts" to "mpegts", "flv" to "flv", "ogg" to "ogg",
+            "m4a" to "ipod", "mka" to "matroska", "mp3" to "mp3", "wav" to "wav", "flac" to "flac",
+        )
+        fun outputExtension(mode: String): String = when {
+            mode.startsWith("remux_") -> mode.removePrefix("remux_")
+            mode in setOf("mute", "trim", "trim_exact", "attach", "burn") -> "mp4"
+            else -> mode
+        }
+    }
+
+    data class Capabilities(val encoders: Set<String>, val filters: Set<String>, val muxers: Set<String> = emptySet()) {
         fun supports(mode: String)=when(mode) {
             "mp4","trim_exact" -> "libx264" in encoders && "aac" in encoders
             "mp3" -> "libmp3lame" in encoders
@@ -29,7 +42,7 @@ class LocalMediaTools(private val context: Context) {
             "attach" -> "mov_text" in encoders
             "srt" -> "srt" in encoders || "subrip" in encoders
             "vtt" -> "webvtt" in encoders
-            else -> mode in setOf("remux_mp4","remux_mkv","mute","trim")
+            else -> if (mode.startsWith("remux_")) remuxContainers[outputExtension(mode)] in muxers else mode in setOf("mute", "trim")
         }
     }
     suspend fun capabilities(): Capabilities {
@@ -41,7 +54,9 @@ class LocalMediaTools(private val context: Context) {
         val filters=command("libffmpeg.so",listOf("-hide_banner","-filters"),15000).lineSequence().mapNotNull {
             Regex("^\\s*[TSC.]{3}\\s+(\\S+)").find(it)?.groupValues?.get(1)
         }.toSet()
-        return Capabilities(names(enc),filters)
+        val muxers = command("libffmpeg.so", listOf("-hide_banner", "-muxers"), 15000)
+            .lineSequence().mapNotNull { Regex("""^\s+E\s+(\S+)""").find(it)?.groupValues?.get(1) }.toSet()
+        return Capabilities(names(enc), filters, muxers)
     }
     data class Request(val source: Uri,val destination: Uri,val mode: String,
         val start: Double=0.0,val end: Double=0.0,val preset: String="balanced",
@@ -49,14 +64,14 @@ class LocalMediaTools(private val context: Context) {
         val fps: Int=10,val loop: Int=0,val videoBitrateKbps: Int=0,val subtitle: Uri?=null,val offset: Double=0.0)
     suspend fun execute(request: Request,progress: (Int)->Unit) = withContext(Dispatchers.IO) {
         require(request.source.scheme=="content" && request.destination.scheme=="content" && request.source!=request.destination)
-        require(request.mode in setOf("mp4","mp3","m4a","wav","flac","gif","webp","srt","vtt","remux_mp4","remux_mkv","mute","trim","trim_exact","attach","burn"))
+        require((request.mode.startsWith("remux_") && outputExtension(request.mode) in remuxContainers) || request.mode in setOf("mp4","mp3","m4a","wav","flac","gif","webp","srt","vtt","mute","trim","trim_exact","attach","burn"))
         require(request.preset in setOf("fast","balanced","quality") && request.bitrate in 32..320)
         require(request.sampleRate in setOf(22050,44100,48000) && request.resolution in setOf(0,240,360,480,720,1080))
         require(request.loop in 0..1 && request.videoBitrateKbps in 0..20000)
         require(request.offset.isFinite() && kotlin.math.abs(request.offset)<=86400)
         val caps=capabilities();require(caps.supports(request.mode)) { "encoder_unavailable" }
         val folder=File(context.cacheDir,"media-tools/${java.util.UUID.randomUUID()}").apply { check(mkdirs()) }
-        val extension=when(request.mode) { "remux_mp4","mute","trim","trim_exact","attach","burn" -> "mp4";"remux_mkv" -> "mkv";else -> request.mode }
+        val extension = outputExtension(request.mode)
         File(folder,".zenith-owned").writeText("ZenithW.LocalMediaTools/1")
         val input=File(folder,if(request.mode in setOf("srt","vtt")) "input.srt" else "input.media")
         val output=File(folder,"output.$extension")
@@ -80,8 +95,13 @@ class LocalMediaTools(private val context: Context) {
             if(request.mode in setOf("attach","burn")) require(subtitle!=null) { "subtitle_required" }
             if(request.mode=="attach") args.addAll(inputPolicy+listOf("-itsoffset",request.offset.toString(),"-i",subtitle!!.absolutePath))
             if(clipped) args.addAll(listOf("-t",(request.end-request.start).toString()))
-            when(request.mode) {
-                "remux_mp4","remux_mkv","trim" -> args.addAll(listOf("-map","0:v:0?","-map","0:a?","-c","copy"))
+            val remuxer = if (request.mode.startsWith("remux_")) remuxContainers.getValue(extension) else null
+            if (remuxer != null) {
+                if (extension in setOf("m4a", "mp3", "wav", "flac")) args.addAll(listOf("-map", "0:a:0", "-vn"))
+                else args.addAll(listOf("-map", "0:v:0?", "-map", "0:a?"))
+                args.addAll(listOf("-c", "copy", "-f", remuxer))
+            } else when(request.mode) {
+                "trim" -> args.addAll(listOf("-map","0:v:0?","-map","0:a?","-c","copy"))
                 "mute" -> args.addAll(listOf("-map","0:v:0","-c:v","copy","-an"))
                 "mp4","burn","trim_exact" -> {
                     args.addAll(listOf("-map","0:v:0","-map","0:a:0?","-c:v","libx264","-preset",if(request.preset=="fast") "ultrafast" else "veryfast",
@@ -133,9 +153,9 @@ class LocalMediaTools(private val context: Context) {
         }
     }
     /** Only generated files in one private download workspace; preserve separate clips. */
-    suspend fun mergeClips(directory: File,mode: MediaMode): File=withContext(Dispatchers.IO) {
+    suspend fun mergeClips(directory: File,mode: MediaMode,excludedNames: Set<String> = emptySet()): File=withContext(Dispatchers.IO) {
         val root=directory.canonicalFile
-        val files=directory.listFiles().orEmpty().filter { it.isFile && it.extension.lowercase() in JobArtwork.MEDIA_EXTENSIONS }
+        val files=DownloadPolicy.publicOutputFiles(root, excludedNames).filter { it.extension.lowercase() in JobArtwork.MEDIA_EXTENSIONS }
             .sortedBy { it.name }
         require(files.size in 2..20)
         require(files.all { it.canonicalFile.parentFile==root && it.name.none(Char::isISOControl) })

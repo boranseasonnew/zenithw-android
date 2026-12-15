@@ -1,1 +1,4 @@
-<paths><external-files-path name="downloads" path="Download/ZenithW/"/></paths>
+<paths>
+    <external-files-path name="downloads" path="Download/ZenithW/"/>
+    <cache-path name="app_updates" path="app-updates/"/>
+</paths>

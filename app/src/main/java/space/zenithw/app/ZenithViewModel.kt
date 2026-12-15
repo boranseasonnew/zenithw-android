@@ -240,6 +240,13 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
         if(if(state.fromShare) app.store.oneTapShare else !state.configureBeforeDownload) { enqueue(state.defaults);return }
         if(state.showMediaPreview) startInspection(false,true)
     }
+    internal fun cookieHostFor(url: String, state: ScreenState): String? {
+        val selected = state.profiles.firstOrNull { it.id == state.cookieId } ?: return null
+        // The display label can list multiple domains; engine routing uses the vault's actual domain list.
+        if (selected.host.contains(' ')) return null
+        return selected.host.takeIf { CookieScope.matches(url, listOf(it)) }
+    }
+
     fun refreshInfo(slow: Boolean=false)=startInspection(slow,false)
     private fun startInspection(slow: Boolean,reuseTrace: Boolean) {
         val state=mutableScreen.value
@@ -259,8 +266,16 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
                     }
                 },trace=trace)
                 coroutineContext.ensureActive()
-                if(request==generation && mutableScreen.value.url==url && mutableScreen.value.cookieId==state.cookieId)
+                if(request==generation && mutableScreen.value.url==url && mutableScreen.value.cookieId==state.cookieId) {
                     edit { it.copy(preview=preview,analysisState=AnalysisState.Ready) }
+                    if (preview.formats.isNotEmpty() && options.mode != MediaMode.SUBTITLES) {
+                        app.applicationScope.launch {
+                            try { app.engine.prepareDownloadTools() }
+                            catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { app.store.log("ENGINE ffmpeg_warmup_failed") }
+                        }
+                    }
+                }
             } catch(cancelled: CancellationException) { throw cancelled }
             catch(e: Exception) { if(request==generation) {
                 extractionFailureLines(e.message ?: e.javaClass.simpleName).forEach { app.store.log("INSPECT failed: $it") }
@@ -281,8 +296,10 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
         if (!checkSession(state.cookieId) || !validOptions(options,preview.duration)) return
         if(state.rememberDownloadChoices) defaults(options)
         if(options.playlist && preview.isPlaylist) { loadPlaylist(options);return }
-        if (inspection?.isActive == true && options.customArguments.isBlank() &&
-            MetadataSnapshotPolicy.extractionOptions(options) == runningInspectionOptions) {
+        val currentInspection = inspection
+        if (currentInspection?.isActive == true && options.customArguments.isBlank() &&
+            MetadataSnapshotPolicy.extractionOptions(options) == runningInspectionOptions &&
+            app.engine.isInspectionInFlight(currentInspection)) {
             // The worker can reuse this in-flight extraction. Stop delivering its
             // UI callbacks but let the already-started network request complete.
             generation++
@@ -363,7 +380,15 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
         if(entries.isEmpty()) return
         enqueueBatch(entries.map { DownloadJob(url=it.url,title=it.title,options=options) })
     }
-    private fun enqueueBatch(candidates: List<DownloadJob>,clearBulk: Boolean=false,stayTerminal: Boolean=false,allowDuplicate: Boolean=false) {
+    private fun enqueueBatch(requested: List<DownloadJob>,clearBulk: Boolean=false,stayTerminal: Boolean=false,allowDuplicate: Boolean=false) {
+        val candidates = try {
+            requested.map { job ->
+                job.copy(options = job.options.copy(cookieId = app.vault.idForUrl(job.options.cookieId, job.url)))
+            }
+        } catch (_: CookieSessionException) {
+            showMessage(text(R.string.missing_session))
+            return
+        }
         if(mutableScreen.value.submitting) return
         if (candidates.any { !checkSession(it.options.cookieId) }) return
         val expectedGeneration=generation
@@ -383,15 +408,18 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
             try {
                 val added=withContext(Dispatchers.IO) {
                     enqueueGate.withLock {
-                        val current=app.store.jobs.value.filter { it.state in active }
-                        val seen=current.map(::key).toMutableSet()
-                        val selected=candidates.filter { seen.add(key(it)) }
-                        require(current.size+selected.size<=200) { "capacity" }
+                        val current = app.store.jobs.value
+                        val seen = current.filter { it.state in active }.map(::key).toMutableSet()
+                        val selected = candidates.filter { seen.add(key(it)) }
+                        require(DownloadWorker.hasQueueCapacity(current, selected.size)) { "queue_capacity" }
                         selected.mapNotNull { it.options.cookieId }.distinct().forEach(app.vault::requireAvailable)
-                        selected.forEachIndexed { index,job ->
-                            DownloadWorker.enqueue(app,job.copy(createdAt=System.currentTimeMillis()+index))
+                        val submittedAt = System.currentTimeMillis()
+                        val queued = selected.mapIndexed { index, job ->
+                            val order = submittedAt + index
+                            job.copy(createdAt = order, queueOrder = order)
                         }
-                        selected
+                        DownloadWorker.enqueueBatch(app, queued)
+                        queued
                     }
                 }
                 val count=added.size
@@ -411,7 +439,7 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
             catch(e: Exception) {
                 val message = when {
                     e is CookieSessionException -> R.string.missing_session
-                    e.message == "capacity" -> R.string.queue_capacity
+                    e.message == "queue_capacity" -> R.string.queue_capacity
                     else -> R.string.bulk_error
                 }
                 showMessage(text(message))
@@ -421,10 +449,7 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
     }
     fun cancel(id: String) { viewModelScope.launch(Dispatchers.IO) { DownloadWorker.cancel(app,id) } }
     fun retry(job: DownloadJob) {
-        val replacement=job.copy(id=UUID.randomUUID().toString(),
-            options=if(job.options.customArguments.isBlank()) job.options.copy(downloadArchive=false) else job.options,
-            state=JobState.QUEUED,progress=0f,retryCount=0,failureKind="",
-            detail="Sırada",phase="queued",progressKnown=false,etaSeconds=-1,bytesDownloaded=0,totalBytes=0,createdAt=System.currentTimeMillis(),files=emptyList(),notes=emptyList())
+        val replacement = job.asQueuedRetry(UUID.randomUUID().toString(), System.currentTimeMillis())
         enqueueBatch(listOf(replacement),stayTerminal=job.options.customArguments.isNotBlank())
     }
     fun reloadPreferences() {

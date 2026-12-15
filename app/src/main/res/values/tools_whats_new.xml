@@ -1,0 +1,13 @@
+<resources>
+    <string name="about_whats_new">Yenilikler</string>
+    <string name="whats_new_download">İndirme başlarken önizleme beklemesi kısaldı.</string>
+    <string name="whats_new_tools">Remux daha fazla biçimi destekliyor. Görselleri dönüştürebilir ve yeniden boyutlandırabilirsin.</string>
+    <string name="whats_new_languages">Dil seçenekleri genişledi ve toplu bağlantılar üst menüde.</string>
+    <string name="settings_tools_summary">Remux, Convert ve görsel araçları</string>
+    <string name="image_tool_title">Görsel dönüştürücü</string>
+    <string name="image_tool_summary">Boyutlandır ve PNG, JPEG veya WebP olarak kaydet</string>
+    <string name="image_width">Genişlik (px)</string>
+    <string name="image_height">Yükseklik (px)</string>
+    <string name="image_aspect">En boy oranını koru</string>
+    <string name="image_tool_error">Görsel kaydedilemedi. Biçimi ve boyutları kontrol et.</string>
+</resources>

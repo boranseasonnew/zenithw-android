@@ -120,6 +120,19 @@ class MetadataWorkerTests(unittest.TestCase):
         self.worker.close()
         self.directory.cleanup()
 
+    def test_liveness_ping_does_not_open_a_source_or_replace_the_worker(self):
+        count = Source.count
+        pid = self.worker.process.pid
+        self.worker.process.stdin.write(b'{"operation":"ping"}\n')
+        self.worker.process.stdin.flush()
+        self.assertEqual({'event': 'pong'}, self.worker.read())
+        self.assertEqual(count, Source.count)
+        result = self.worker.inspect(self.origin+'/after-ping', self.snapshot)[-1]
+        self.assertEqual('result', result['event'])
+        self.assertEqual('ready', result['snapshot_status'])
+        self.assertEqual(pid, self.worker.process.pid)
+        self.assertGreater(Source.count, count)
+
     def test_real_formats_and_snapshot_without_duplicate_extraction(self):
         events = self.worker.inspect(self.origin+'/one', self.snapshot)
         result = events[-1]

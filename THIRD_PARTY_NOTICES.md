@@ -3,6 +3,17 @@
 ZenithW Android's own source remains under [AGPL-3.0-only](LICENSE).
 Third-party libraries and bundled tools retain their respective licenses.
 
+## AndroidX Compose Material Icons
+
+The outlined vectors in
+[OutlinedMaterialIcons.kt](app/src/main/java/space/zenithw/app/icons/OutlinedMaterialIcons.kt)
+are adapted from [AndroidX Compose Material Icons Extended 1.7.8 sources](https://dl.google.com/dl/android/maven2/androidx/compose/material/material-icons-extended-android/1.7.8/material-icons-extended-android-1.7.8-sources.jar)
+(SHA-256 `77b7e782a519a3e074fc91e09d59334ac1b815edd87d2e89c0c9ca7c95678e93`).
+Copyright 2025 The Android Open Source Project.
+The used vectors are grouped as internal extensions in the app's package. Their paths
+and direction are preserved. The [Apache License, Version 2.0](app/src/main/assets/third_party/material-icons/LICENSE.txt)
+is included in the APK at `assets/third_party/material-icons/LICENSE.txt`.
+
 ## Native browser transport candidate
 
 The candidate packages official Android curl-impersonate 2.3.2 executables from

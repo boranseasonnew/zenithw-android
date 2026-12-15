@@ -1,0 +1,13 @@
+<resources>
+    <string name="about_whats_new">Nouveautés</string>
+    <string name="whats_new_download">Le téléchargement attend moins longtemps la prévisualisation.</string>
+    <string name="whats_new_tools">Remux prend en charge plus de formats. Tu peux convertir et redimensionner les images.</string>
+    <string name="whats_new_languages">Plus de langues sont disponibles. Les liens groupés sont dans la barre supérieure.</string>
+    <string name="settings_tools_summary">Remux, conversion et outils d’image</string>
+    <string name="image_tool_title">Convertisseur d’images</string>
+    <string name="image_tool_summary">Redimensionner et enregistrer en PNG, JPEG ou WebP</string>
+    <string name="image_width">Largeur (px)</string>
+    <string name="image_height">Hauteur (px)</string>
+    <string name="image_aspect">Conserver les proportions</string>
+    <string name="image_tool_error">Impossible d’enregistrer cette image. Vérifie le format et les dimensions.</string>
+</resources>

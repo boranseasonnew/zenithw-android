@@ -1,0 +1,13 @@
+<resources>
+    <string name="about_whats_new">Что нового</string>
+    <string name="whats_new_download">Загрузка меньше ждёт предварительного просмотра.</string>
+    <string name="whats_new_tools">Ремультиплексирование поддерживает больше форматов. Изображения можно конвертировать и масштабировать.</string>
+    <string name="whats_new_languages">Добавлены языки. Пакетные ссылки доступны сверху.</string>
+    <string name="settings_tools_summary">Ремультиплексирование, конвертация и изображения</string>
+    <string name="image_tool_title">Конвертер изображений</string>
+    <string name="image_tool_summary">Изменить размер и сохранить в PNG, JPEG или WebP</string>
+    <string name="image_width">Ширина (пкс)</string>
+    <string name="image_height">Высота (пкс)</string>
+    <string name="image_aspect">Сохранять пропорции</string>
+    <string name="image_tool_error">Не удалось сохранить изображение. Проверьте формат и размеры.</string>
+</resources>
