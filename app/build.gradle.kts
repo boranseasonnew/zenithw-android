@@ -29,9 +29,9 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix = ".preview"
+            applicationIdSuffix = ".preview.localtest"
             versionNameSuffix = "-preview"
-            resValue("string", "app_name", "ZenithW Local Preview")
+            resValue("string", "app_name", "ZenithW Local Test")
         }
         release {
             applicationIdSuffix = if (fdroidBuild) ".fdroid" else ".stable"

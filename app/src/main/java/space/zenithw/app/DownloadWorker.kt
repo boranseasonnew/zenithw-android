@@ -304,7 +304,7 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
             val values=ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME,file.name)
                 put(MediaStore.MediaColumns.MIME_TYPE,mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/ZenithW"+if(subfolder.isNotBlank()) "/$subfolder" else "")
+                put(MediaStore.MediaColumns.RELATIVE_PATH,"Download/ZenithW-Test"+if(subfolder.isNotBlank()) "/$subfolder" else "")
                 put(MediaStore.MediaColumns.IS_PENDING,1)
             }
             return publishToMediaStore(applicationContext.contentResolver, MediaStore.Downloads.EXTERNAL_CONTENT_URI, values, file) {

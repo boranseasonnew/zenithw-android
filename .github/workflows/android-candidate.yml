@@ -48,7 +48,7 @@ jobs:
           profile: pixel_2
           disk-size: 2048M
           disable-animations: true
-          script: ./gradlew --no-daemon -PtestBuildType=debug connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=space.zenithw.app.FeatureReleaseTest,space.zenithw.app.MetadataOptimizationTest,space.zenithw.app.DownloadRegressionTest
+          script: ./gradlew --no-daemon -PtestBuildType=debug connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=space.zenithw.app.FeatureReleaseTest,space.zenithw.app.MetadataOptimizationTest,space.zenithw.app.DownloadRegressionTest,space.zenithw.app.MediaStorePublicationTest,space.zenithw.app.LocalSavingSchedulingTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
