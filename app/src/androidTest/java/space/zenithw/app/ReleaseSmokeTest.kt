@@ -193,7 +193,13 @@ class ReleaseSmokeTest {
             "Dosyalar ve arşiv" to "Dosya adı","Hazır profiller" to "Günlük","İşlem günlüğü" to "Temizle")
         for((entry,control) in entries) {
             openSettingsRoot()
-            scrollToLabel(entry);clickLabel(entry);waitForLabel(control)
+            scrollToLabel(entry);clickLabel(entry)
+            // The profile editor can fill the first viewport on compact screens.
+            if(entry=="Hazır profiller") {
+                waitForLabel("Dosya adı şablonu")
+                scrollToLabel(control)
+            }
+            waitForLabel(control)
             instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
             android.os.SystemClock.sleep(250)
             waitForLabel("Ayarlar")
