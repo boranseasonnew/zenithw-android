@@ -17,6 +17,7 @@ class ReleaseSmokeTest {
         networkMode="ipv4",playlistOrder="reverse",playlistErrors="stop",sponsorAction="mark",writeDescription=true,downloadArchive=true,keepOriginal=true,sleepSeconds=3,timeout=60,proxy="socks5://127.0.0.1:1080",filenameTemplate="%(title)s.%(ext)s")
 
     @Test fun saveSettings() {
+        app.store.animations=false
         app.store.language="de"
         app.store.autoUpdate=false
         app.store.channel="nightly"
@@ -31,6 +32,9 @@ class ReleaseSmokeTest {
         val restored=LocalStore(app)
         assertEquals("de",restored.language)
         assertFalse(restored.autoUpdate)
+        // The emulator also disables system animations, so check the stored override explicitly.
+        assertTrue(app.getSharedPreferences("zenithw_v2",0).contains("animations"))
+        assertFalse(restored.animations)
         assertEquals("nightly",restored.channel)
         assertEquals(options(),restored.defaultOptions)
         val id=app.getSharedPreferences("zenithw_v2",0).getString("smokeCookie",null)
@@ -38,6 +42,7 @@ class ReleaseSmokeTest {
         assertEquals(id,restored.selectedCookieId)
         assertTrue(app.vault.profiles().any { it.id==id })
         val model=ZenithViewModel(app)
+        assertFalse(model.screen.value.animations)
         assertEquals(id,model.screen.value.cookieId)
         assertEquals("nightly",model.screen.value.channel)
         assertFalse(model.screen.value.autoUpdate)
