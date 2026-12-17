@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/zenithw-logo.png" width="88" height="88" alt="ZenithW logo">
+</p>
+
 <h1 align="center">ZenithW Android</h1>
 
 <p align="center">Salve suas mídias. Sem complicação.<br>Baixador de mídia Android de código aberto com ferramentas locais de processamento.</p>

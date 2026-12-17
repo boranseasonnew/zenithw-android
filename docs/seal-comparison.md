@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
+</p>
+
 # Seal comparison and Android 2.3.0 development changes
 
 ## Evidence and scope

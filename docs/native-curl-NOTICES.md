@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
+</p>
+
 # Android native HTTP runtime
 
 Zenith packages the official Android executable from

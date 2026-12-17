@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/zenithw-logo.png" width="88" height="88" alt="ZenithW logo">
+</p>
+
 <h1 align="center">ZenithW Android</h1>
 
 <p align="center">メディアを保存。シンプルに。<br>オープンソースの Android メディアダウンローダーとローカルメディアツール。</p>

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
+</p>
+
 ISRG Root X1, official public CA certificate
 Source: https://letsencrypt.org/certs/isrgrootx1.pem
 Details: https://letsencrypt.org/certificates/

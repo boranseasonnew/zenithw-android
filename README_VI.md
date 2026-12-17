@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/zenithw-logo.png" width="88" height="88" alt="ZenithW logo">
+</p>
+
 <h1 align="center">ZenithW Android</h1>
 
 <p align="center">Lưu nội dung media. Giữ mọi thứ đơn giản.<br>Ứng dụng tải media Android mã nguồn mở cùng các công cụ xử lý media trên thiết bị.</p>

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/zenithw-logo.png" width="88" height="88" alt="ZenithW logo">
+</p>
+
 <h1 align="center">ZenithW Android</h1>
 
 <p align="center">Medianı saxla. Sadə saxla.<br>Açıq mənbəli Android media yükləyicisi və yerli media alətləri.</p>

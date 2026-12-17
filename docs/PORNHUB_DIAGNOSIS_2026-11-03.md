@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
+</p>
+
 # Android Pornhub comparison — 3 November 2026
 
 ## Verified outcome

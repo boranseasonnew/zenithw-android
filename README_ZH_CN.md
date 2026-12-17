@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/zenithw-logo.png" width="88" height="88" alt="ZenithW logo">
+</p>
+
 <h1 align="center">ZenithW Android</h1>
 
 <p align="center">保存媒体，保持简单。<br>开源 Android 媒体下载器与本地媒体工具。</p>

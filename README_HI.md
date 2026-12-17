@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/zenithw-logo.png" width="88" height="88" alt="ZenithW logo">
+</p>
+
 <h1 align="center">ZenithW Android</h1>
 
 <p align="center">मीडिया सेव करें। अनुभव सरल रखें।<br>ओपन-सोर्स Android मीडिया डाउनलोडर और डिवाइस पर मीडिया टूल।</p>
