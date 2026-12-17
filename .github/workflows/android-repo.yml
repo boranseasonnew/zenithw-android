@@ -30,7 +30,10 @@ jobs:
       - name: Install repository tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends fdroidserver qrencode apksigner aapt
+          sudo apt-get install -y --no-install-recommends qrencode apksigner aapt
+          python3 -m venv "$RUNNER_TEMP/fdroid-env"
+          "$RUNNER_TEMP/fdroid-env/bin/pip" install -q fdroidserver==2.4.6 androguard==4.1.4
+          echo "$RUNNER_TEMP/fdroid-env/bin" >> "$GITHUB_PATH"
       - name: Verify the latest stable release
         env:
           GH_TOKEN: ${{ github.token }}

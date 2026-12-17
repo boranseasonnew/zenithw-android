@@ -67,7 +67,7 @@ Description: |-
   GitHub stable edition for $abi. ZenithW downloads and processes media on your device.
   This edition allows optional engine updates outside this repository.
 EOF
-  /usr/bin/fdroid update
+  fdroid update
   cmp "$work/$apk" "repo/$apk"
   for jar in entry.jar index-v1.jar; do
     jarsigner -verify "repo/$jar" | grep -F 'jar verified'
