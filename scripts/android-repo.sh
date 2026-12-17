@@ -69,9 +69,16 @@ Description: |-
 EOF
   fdroid update
   cmp "$work/$apk" "repo/$apk"
+  # Use modern digests for the legacy API as well as the current index.
+  (cd repo && jar cfM ../modern.jar index-v1.json)
+  jarsigner -keystore "$work/index.p12" -storepass:env INDEX_PASSWORD -digestalg SHA-256 -sigalg SHA256withRSA -signedjar repo/index-v1.jar modern.jar zenithw
   for jar in entry.jar index-v1.jar; do
-    jarsigner -verify "repo/$jar" | grep -F 'jar verified'
-    keytool -printcert -jarfile "repo/$jar" -rfc | openssl x509 -outform DER | cmp - "$work/index.der"
+    echo "Verifying $abi $jar"
+    jarsigner -verify "repo/$jar" | tee verify.log
+    grep -F 'jar verified' verify.log
+    keytool -printcert -jarfile "repo/$jar" -rfc > signer.pem
+    openssl x509 -in signer.pem -outform DER -out signer.der
+    cmp signer.der "$work/index.der"
   done
   jq -e --arg name "/$apk" --arg hash "$(sha256sum "repo/$apk" | cut -d' ' -f1)" '.packages["space.zenithw.app.stable"].versions[$hash].file.name == $name' repo/index-v2.json
   dest="$root/public/$abi/fdroid"
