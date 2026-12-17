@@ -82,7 +82,10 @@ class LocalMediaToolsTest {
             val input=document("mp4");val originalBytes=original.readBytes()
             app.contentResolver.openOutputStream(input)!!.use { it.write(originalBytes) }
             android.util.Log.i("ZenithMediaTest","CASE remux_mkv");val mkv=document("mkv");tools.execute(LocalMediaTools.Request(input,mkv,"remux_mkv")) {}
-            android.util.Log.i("ZenithMediaTest","CASE remux_mp4");val remuxed=document("mp4");tools.execute(LocalMediaTools.Request(mkv,remuxed,"remux_mp4")) {}
+            android.util.Log.i("ZenithMediaTest","CASE remux_mp4");val remuxed=document("mp4");val remuxProgress=mutableListOf<Int>()
+            tools.execute(LocalMediaTools.Request(mkv,remuxed,"remux_mp4")) { remuxProgress.add(it) }
+            assertEquals(100,remuxProgress.last())
+            assertTrue(remuxProgress.dropLast(1).all { it in 0..99 })
             assertEquals(2,probe(remuxed).getJSONArray("streams").length())
             for (extension in listOf("mov", "ts", "m4a")) {
                 val output = document(extension)
@@ -100,7 +103,10 @@ class LocalMediaToolsTest {
                 android.util.Log.i("ZenithMediaTest","CASE $mode")
                 val output=document(if(mode in setOf("trim","trim_exact")) "mp4" else mode)
                 val clip=mode in setOf("trim","trim_exact","gif","webp")
-                tools.execute(LocalMediaTools.Request(input,output,mode,start=if(clip) .5 else 0.0,end=if(clip) 1.5 else 0.0,resolution=240)) {}
+                val progress=mutableListOf<Int>()
+                tools.execute(LocalMediaTools.Request(input,output,mode,start=if(clip) .5 else 0.0,end=if(clip) 1.5 else 0.0,resolution=240)) { progress.add(it) }
+                assertEquals(100,progress.last())
+                assertTrue(progress.dropLast(1).all { it in 0..99 })
                 assertTrue(app.contentResolver.openFileDescriptor(output,"r")!!.use { it.statSize>0 })
                 if(mode=="trim_exact") assertEquals(1.0,probe(output).getJSONObject("format").getDouble("duration"),.2)
             }

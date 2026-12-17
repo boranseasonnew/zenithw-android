@@ -77,7 +77,9 @@ class LocalToolWorker(context: Context,params: WorkerParameters): CoroutineWorke
             val batch=if(sources.isEmpty()) null else org.json.JSONArray(sources.map { it.toString() }).toString().also { require(it.length<=6000) }
             val manager=WorkManager.getInstance(context)
             if(manager.getWorkInfosForUniqueWork(NAME).get().any { !it.state.isFinished }) return@withContext false
-            val work=OneTimeWorkRequestBuilder<LocalToolWorker>().setInputData(workDataOf(
+            val work=OneTimeWorkRequestBuilder<LocalToolWorker>()
+                .addTag(if(r.mode.startsWith("remux_")) "remux" else "convert")
+                .setInputData(workDataOf(
                 "batchSources" to batch,"source" to r.source.toString(),"destination" to r.destination.toString(),"mode" to r.mode,
                 "start" to r.start,"end" to r.end,"preset" to r.preset,"resolution" to r.resolution,
                 "bitrate" to r.bitrate,"sampleRate" to r.sampleRate,"fps" to r.fps,"loop" to r.loop,"videoBitrate" to r.videoBitrateKbps,"subtitle" to r.subtitle?.toString(),"offset" to r.offset)).build()

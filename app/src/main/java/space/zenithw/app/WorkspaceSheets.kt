@@ -40,19 +40,21 @@ fun WorkspaceHeader(page: Int,active: Int,onHome: ()->Unit,onLibrary: (Boolean)-
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
             if(page!=0) IconButton(onClick=onHome) { Icon(Icons.Outlined.ArrowBack,texts.getString(R.string.workspace_home)) }
             if(page==0) {
-                Text("Zenith",style=MaterialTheme.typography.titleLarge,maxLines=1,
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(R.drawable.zenithw),null,Modifier.size(34.dp))
+                Text("Zenith",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge,maxLines=1,
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier=Modifier.weight(1f).padding(start=8.dp))
             } else Spacer(Modifier.weight(1f))
             IconButton(onClick={ onLibrary(false) }) {
-                BadgedBox(badge={ if(active>0) Badge(containerColor=Silver,contentColor=Ink) { Text(active.toString()) } }) {
+                BadgedBox(badge={ if(active>0) Badge(containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) { Text(active.toString()) } }) {
                     Icon(Icons.Outlined.FolderOpen,texts.getString(R.string.workspace_library))
                 }
             }
             IconButton(onClick=onBulk) {
-                Icon(Icons.Outlined.Terminal,texts.getString(R.string.terminal_workspace),tint=if(page==4) Silver else Muted)
+                Icon(Icons.Outlined.Terminal,texts.getString(R.string.terminal_workspace),tint=if(page==4) MaterialTheme.colorScheme.primary else Muted)
             }
-            IconButton(onClick=onSettings) { Icon(Icons.Outlined.Settings,texts.getString(R.string.settings),tint=if(page==2) Silver else Muted) }
+            IconButton(onClick=onSettings) { Icon(Icons.Outlined.Settings,texts.getString(R.string.settings),tint=if(page==2) MaterialTheme.colorScheme.primary else Muted) }
         }
     }
 }
@@ -65,13 +67,15 @@ fun BulkDownloadScreen(screen: ScreenState,onLink: (String,String)->Unit,onAdd: 
     val listState=rememberLazyListState()
     var previousCount by remember { mutableIntStateOf(screen.bulkLinks.size) }
     val active=screen.tab==4
+    val motion=LocalAnimations.current
     LaunchedEffect(active,screen.bulkLinks.size) {
         val added=screen.bulkLinks.size>previousCount
         previousCount=screen.bulkLinks.size
         if(active && added) {
             // Adding a row reveals it. Only an explicit tap starts text input;
             // delayed focus requests can reopen the IME after page navigation.
-            listState.animateScrollToItem(screen.bulkLinks.size+1)
+            if(motion) listState.animateScrollToItem(screen.bulkLinks.size+1)
+            else listState.scrollToItem(screen.bulkLinks.size+1)
         }
     }
     Column(Modifier.fillMaxSize()) {

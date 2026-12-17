@@ -170,6 +170,7 @@
     <string name="pref_system">सिस्टम</string>
     <string name="pref_light">प्रकाश</string>
     <string name="pref_dark">अंधेरा</string>
+    <string name="pref_animations">ऐनिमेशन</string>
     <string name="pref_dynamic">गतिशील रंग</string>
     <string name="pref_dynamic_summary">डिवाइस वॉलपेपर से रंगों का उपयोग करें।</string>
     <string name="pref_configure">डाउनलोड करने से पहले सेटिंग्स दिखाएं</string>

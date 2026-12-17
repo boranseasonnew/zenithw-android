@@ -151,7 +151,8 @@ fun AboutScreen(onBack: () -> Unit) {
                     })
                 }
             }
-            AnimatedVisibility(result != null || checkFailed, enter = fadeIn(tween(140)), exit = fadeOut(tween(100))) {
+            AnimatedVisibility(result != null || checkFailed, enter = if(LocalAnimations.current) fadeIn(tween(140)) else androidx.compose.animation.EnterTransition.None,
+                exit = if(LocalAnimations.current) fadeOut(tween(100)) else androidx.compose.animation.ExitTransition.None) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val release = result
                     val message = when {

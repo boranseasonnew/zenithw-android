@@ -8,6 +8,7 @@
     <string name="pref_system">System</string>
     <string name="pref_light">Hell</string>
     <string name="pref_dark">Dunkel</string>
+    <string name="pref_animations">Animationen</string>
     <string name="pref_dynamic">Dynamische Farben</string>
     <string name="pref_dynamic_summary">Farben des Gerätehintergrunds verwenden.</string>
     <string name="pref_configure">Einstellungen vor dem Download anzeigen</string>

@@ -23,6 +23,11 @@ class LocalStore(context: Context) {
     var themeMode: String
         get()=preferences.getString("themeMode","dark").orEmpty().takeIf { it in setOf("system","light","dark") } ?: "dark"
         set(value) { preferences.edit().putString("themeMode",value.takeIf { it in setOf("system","light","dark") } ?: "dark").apply() }
+    private val resolver=context.contentResolver
+    var animations: Boolean
+        get()=preferences.getBoolean("animations",android.provider.Settings.Global.getFloat(
+            resolver,android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f)
+        set(value) { preferences.edit().putBoolean("animations",value).apply() }
     var dynamicColors: Boolean
         get()=preferences.getBoolean("dynamicColors",false)
         set(value) { preferences.edit().putBoolean("dynamicColors",value).apply() }

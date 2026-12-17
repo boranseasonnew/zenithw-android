@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -25,25 +26,36 @@ val Muted: Color @Composable get()=MaterialTheme.colorScheme.onSurfaceVariant
 val Success: Color @Composable get()=MaterialTheme.colorScheme.tertiary
 
 private val darkPalette=darkColorScheme(
-    primary=Color(0xFFECEEF1),onPrimary=Color(0xFF101114),secondary=Color(0xFFECEEF1),onSecondary=Color(0xFF101114),
-    background=Color(0xFF101114),onBackground=Color(0xFFECEEF1),surface=Color(0xFF191B20),onSurface=Color(0xFFECEEF1),
-    surfaceVariant=Color(0xFF23262D),onSurfaceVariant=Color(0xFF9B9FA8),outline=Color(0xFF343840),
+    primary=Color(0xFFCDB2FF),onPrimary=Color(0xFF1B1226),secondary=Color(0xFFFFF3DE),onSecondary=Color(0xFF17161B),
+    background=Color(0xFF17161B),onBackground=Color(0xFFFFF3DE),surface=Color(0xFF242128),onSurface=Color(0xFFFFF3DE),
+    surfaceVariant=Color(0xFF302C35),onSurfaceVariant=Color(0xFFC5BFC7),outline=Color(0xFF514956),
     tertiary=Color(0xFFB3D1BD),error=Color(0xFFE7ACA9))
 private val lightPalette=lightColorScheme(
-    primary=Color(0xFF252A34),onPrimary=Color.White,secondary=Color(0xFF465363),onSecondary=Color.White,
-    background=Color(0xFFF7F8FA),onBackground=Color(0xFF171A20),surface=Color.White,onSurface=Color(0xFF171A20),
-    surfaceVariant=Color(0xFFEDF0F4),onSurfaceVariant=Color(0xFF566171),outline=Color(0xFFCAD0D9),
+    primary=Color(0xFF644199),onPrimary=Color.White,secondary=Color(0xFF58446C),onSecondary=Color.White,
+    background=Color(0xFFFAF7FF),onBackground=Color(0xFF241D2D),surface=Color.White,onSurface=Color(0xFF241D2D),
+    surfaceVariant=Color(0xFFEFE9F8),onSurfaceVariant=Color(0xFF594E66),outline=Color(0xFFCBC1D8),
     tertiary=Color(0xFF326C48),error=Color(0xFFAE3030))
 
+private val archivo=FontFamily(
+    Font(R.font.archivo_400,FontWeight.Normal),
+    Font(R.font.archivo_500,FontWeight.Medium),
+    Font(R.font.archivo_600,FontWeight.SemiBold),
+    Font(R.font.archivo_700,FontWeight.Bold)
+)
 private val typography=Typography(
-    displaySmall=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=38.sp,lineHeight=43.sp,letterSpacing=(-1.5).sp),
-    headlineMedium=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=29.sp,lineHeight=34.sp,letterSpacing=(-.8).sp),
-    titleLarge=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=20.sp,lineHeight=26.sp),
-    titleMedium=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=16.sp,lineHeight=23.sp),
-    bodyLarge=TextStyle(fontFamily=FontFamily.SansSerif,fontSize=16.sp,lineHeight=24.sp),
-    bodyMedium=TextStyle(fontFamily=FontFamily.SansSerif,fontSize=14.sp,lineHeight=21.sp),
-    labelLarge=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=14.sp),
-    labelSmall=TextStyle(fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium,fontSize=11.sp,letterSpacing=.8.sp)
+    displaySmall=TextStyle(fontFamily=archivo,fontWeight=FontWeight.Medium,fontSize=38.sp,lineHeight=43.sp,letterSpacing=(-1.5).sp),
+    headlineLarge=TextStyle(fontFamily=archivo,fontWeight=FontWeight.SemiBold,fontSize=32.sp,lineHeight=40.sp),
+    headlineMedium=TextStyle(fontFamily=archivo,fontWeight=FontWeight.Medium,fontSize=29.sp,lineHeight=34.sp,letterSpacing=(-.8).sp),
+    titleLarge=TextStyle(fontFamily=archivo,fontWeight=FontWeight.SemiBold,fontSize=20.sp,lineHeight=26.sp),
+    titleMedium=TextStyle(fontFamily=archivo,fontWeight=FontWeight.Medium,fontSize=16.sp,lineHeight=23.sp),
+    bodyLarge=TextStyle(fontFamily=archivo,fontSize=16.sp,lineHeight=24.sp),
+    bodyMedium=TextStyle(fontFamily=archivo,fontSize=14.sp,lineHeight=21.sp),
+    labelLarge=TextStyle(fontFamily=archivo,fontWeight=FontWeight.Medium,fontSize=14.sp),
+    headlineSmall=TextStyle(fontFamily=archivo,fontWeight=FontWeight.SemiBold,fontSize=24.sp,lineHeight=32.sp),
+    titleSmall=TextStyle(fontFamily=archivo,fontWeight=FontWeight.SemiBold,fontSize=14.sp,lineHeight=20.sp),
+    bodySmall=TextStyle(fontFamily=archivo,fontSize=12.sp,lineHeight=17.sp),
+    labelMedium=TextStyle(fontFamily=archivo,fontWeight=FontWeight.Medium,fontSize=12.sp,lineHeight=16.sp),
+    labelSmall=TextStyle(fontFamily=archivo,fontWeight=FontWeight.Medium,fontSize=11.sp,letterSpacing=.8.sp)
 )
 @Composable fun ZenithTheme(mode: String="dark",dynamicColors: Boolean=false,content: @Composable ()->Unit) {
     val dark=when(mode) { "system" -> isSystemInDarkTheme();"light" -> false;else -> true }

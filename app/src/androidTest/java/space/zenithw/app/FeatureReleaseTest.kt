@@ -18,6 +18,25 @@ import java.nio.ByteOrder
 @RunWith(AndroidJUnit4::class)
 class FeatureReleaseTest {
     private val app get()=InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ZenithApplication
+    @Test fun animationPreferenceSurvivesStoreRecreation() {
+        val prefs=app.getSharedPreferences("zenithw_v2",android.content.Context.MODE_PRIVATE)
+        val original=prefs.all["animations"] as? Boolean
+        try {
+            prefs.edit().remove("animations").commit()
+            val reduced=android.provider.Settings.Global.getFloat(app.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f
+            assertEquals(!reduced,LocalStore(app).animations)
+            for(enabled in listOf(false,true)) {
+                LocalStore(app).animations=enabled
+                assertEquals(enabled,LocalStore(app).animations)
+                assertEquals(enabled,JSONObject(SettingsBackup(app,app.store).export()).getBoolean("animations"))
+            }
+        } finally {
+            val editor=prefs.edit()
+            if(original==null) editor.remove("animations") else editor.putBoolean("animations",original)
+            editor.commit()
+        }
+    }
     @Test fun backwardsCompatibleRecordsAndNewQueueFields() {
         val old=JSONObject().put("id","migration-fixture").put("url","https://example.org/fixture").put("title","Old title")
             .put("options",JSONObject()).put("state","COMPLETED").put("createdAt",123L)

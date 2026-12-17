@@ -7,6 +7,7 @@
     <string name="pref_system">System</string>
     <string name="pref_light">Light</string>
     <string name="pref_dark">Dark</string>
+    <string name="pref_animations">Animations</string>
     <string name="pref_dynamic">Dynamic colors</string>
     <string name="pref_dynamic_summary">Use colors from the device wallpaper.</string>
     <string name="pref_configure">Show settings before downloading</string>

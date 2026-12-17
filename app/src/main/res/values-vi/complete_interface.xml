@@ -171,6 +171,7 @@ Trang web</string>
     <string name="pref_system">Hệ thống</string>
     <string name="pref_light">Ánh sáng</string>
     <string name="pref_dark">Tối</string>
+    <string name="pref_animations">Hiệu ứng động</string>
     <string name="pref_dynamic">Màu sắc sống động</string>
     <string name="pref_dynamic_summary">Sử dụng màu sắc từ hình nền thiết bị.</string>
     <string name="pref_configure">Hiển thị cài đặt trước khi tải xuống</string>

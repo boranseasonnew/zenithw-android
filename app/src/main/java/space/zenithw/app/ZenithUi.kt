@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.input.ImeAction
@@ -50,14 +51,15 @@ import space.zenithw.app.icons.FileDownload
 import space.zenithw.app.icons.Link
 import space.zenithw.app.icons.OpenInNew
 
-private val CardShape=RoundedCornerShape(26.dp)
+internal val LocalAnimations=compositionLocalOf { true }
+private val CardShape=RoundedCornerShape(22.dp)
 
 @Composable fun ZenithApp(model: ZenithViewModel,onDownload: (DownloadOptions)->Unit,onQueuedDownload: ()->Unit={}) {
     val screen by model.screen.collectAsStateWithLifecycle()
     val base=LocalContext.current
     val configuration=LocalConfiguration.current
     val localized=remember(base,configuration,screen.language) { AppLanguage.context(base,screen.language) }
-    CompositionLocalProvider(LocalAppContext provides localized,LocalConfiguration provides localized.resources.configuration) {
+    CompositionLocalProvider(LocalAnimations provides screen.animations,LocalAppContext provides localized,LocalConfiguration provides localized.resources.configuration) {
         ZenithContent(model,onDownload,onQueuedDownload)
     }
 }
@@ -96,7 +98,8 @@ private val CardShape=RoundedCornerShape(26.dp)
     }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).navigationBarsPadding().imePadding()) {
             AnimatedContent(screen.tab,transitionSpec={
-                (fadeIn(tween(170))+slideInHorizontally(tween(190)) { 24 }) togetherWith fadeOut(tween(100))
+                if(!screen.animations) (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                else (fadeIn(tween(170))+slideInHorizontally(tween(190)) { 24 }) togetherWith fadeOut(tween(100))
             },label="workspace-page") { page ->
                 pageStates.SaveableStateProvider(page) {
                     var placed by remember { mutableStateOf(false) }
@@ -107,7 +110,7 @@ private val CardShape=RoundedCornerShape(26.dp)
                         }
                     }) {
                         when(page) {
-                            0 -> HomeScreen(screen,jobs,model::inputUrl,model::analyze,{ cookies=true },model::cancel,model::retry) { job ->
+                            0 -> HomeScreen(screen,jobs,model::prepareLink,model::inputUrl,model::analyze,{ cookies=true },model::cancel,model::retry) { job ->
                                 runCatching { openFiles(context,job.files,false) }.onFailure { model.showMessage(texts.getString(R.string.no_opener)) }
                             }
                             1 -> LibraryScreen(model,jobs,screen.showHistory) { job,share ->
@@ -155,7 +158,7 @@ private val CardShape=RoundedCornerShape(26.dp)
 }
 
 @Composable private fun HomeScreen(screen: ScreenState,jobs: List<DownloadJob>,
-    onUrl: (String)->Unit,onAnalyze: ()->Unit,onCookies: ()->Unit,onCancel: (String)->Unit,
+    prepareLink: ()->Unit,onUrl: (String)->Unit,onAnalyze: ()->Unit,onCookies: ()->Unit,onCancel: (String)->Unit,
     onRetry: (DownloadJob)->Unit,onOpen: (DownloadJob)->Unit) {
     val texts=LocalAppContext.current
     val clipboard=LocalClipboardManager.current
@@ -179,16 +182,16 @@ private val CardShape=RoundedCornerShape(26.dp)
             onValueChange=onUrl,
             placeholder={ Text("https://…",color=Muted) },
             label={ Text(texts.getString(R.string.seal_video_link)) },
-            modifier=Modifier.fillMaxWidth(),
+            modifier=Modifier.fillMaxWidth().onFocusChanged { if(it.isFocused) prepareLink() },
             singleLine=true,
-            shape=RoundedCornerShape(16.dp),
+            shape=RoundedCornerShape(20.dp),
             leadingIcon={ Icon(Icons.Outlined.Link,null,tint=Muted) },
             keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
             keyboardActions=KeyboardActions(onGo={ if(screen.url.isNotBlank() && !screen.playlistLoading) analyze() }),
             colors=OutlinedTextFieldDefaults.colors(
                 focusedContainerColor=Panel,
                 unfocusedContainerColor=Panel,
-                focusedBorderColor=Silver,
+                focusedBorderColor=MaterialTheme.colorScheme.primary,
                 unfocusedBorderColor=Hairline,
             ),
             trailingIcon={
@@ -200,7 +203,7 @@ private val CardShape=RoundedCornerShape(26.dp)
             },
         )
         Row(
-            modifier=Modifier.fillMaxWidth().padding(top=8.dp),
+            modifier=Modifier.fillMaxWidth().padding(top=12.dp),
             horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),
             verticalAlignment=Alignment.CenterVertically,
         ) {
@@ -229,8 +232,8 @@ private val CardShape=RoundedCornerShape(26.dp)
                 modifier=Modifier.size(48.dp),
                 shape=RoundedCornerShape(14.dp),
                 colors=IconButtonDefaults.filledIconButtonColors(
-                    containerColor=PanelRaised,
-                    contentColor=Silver,
+                    containerColor=MaterialTheme.colorScheme.primary,
+                    contentColor=MaterialTheme.colorScheme.onPrimary,
                     disabledContainerColor=Panel,
                     disabledContentColor=Muted.copy(alpha=.65f),
                 ),
@@ -311,12 +314,13 @@ private val CardShape=RoundedCornerShape(26.dp)
     FlowRow(modifier=Modifier.selectableGroup(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items.forEach { (value,label) ->
             val active=selected==value
-            val color by animateColorAsState(if(active) Silver else PanelRaised,tween(160),label="choice")
+            val target=if(active) MaterialTheme.colorScheme.primary else PanelRaised
+            val color=if(LocalAnimations.current) animateColorAsState(target,tween(160),label="choice").value else target
             Surface(modifier=Modifier.clip(RoundedCornerShape(14.dp)).selectable(selected=active,role=Role.RadioButton,onClick={ onSelect(value) }),
-                color=color,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,if(active) Silver else Hairline)) {
+                color=color,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,if(active) MaterialTheme.colorScheme.primary else Hairline)) {
                 Row(Modifier.heightIn(min=48.dp).padding(horizontal=14.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                    if(active) Icon(Icons.Outlined.Check,null,Modifier.size(16.dp),tint=Ink)
-                    Text(AppLanguage.message(LocalAppContext.current,label),color=if(active) Ink else Silver,style=MaterialTheme.typography.labelLarge)
+                    if(active) Icon(Icons.Outlined.Check,null,Modifier.size(16.dp),tint=MaterialTheme.colorScheme.onPrimary)
+                    Text(AppLanguage.message(LocalAppContext.current,label),color=if(active) MaterialTheme.colorScheme.onPrimary else Silver,style=MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -344,7 +348,9 @@ private val CardShape=RoundedCornerShape(26.dp)
 }
 @Composable fun ExpandableSection(title: String,summary: String,content: @Composable ColumnScope.()->Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().animateContentSize(tween(180)).clip(RoundedCornerShape(20.dp)).background(PanelRaised)) {
+    val motion=LocalAnimations.current
+    val size=if(motion) Modifier.animateContentSize(tween(180)) else Modifier
+    Column(Modifier.fillMaxWidth().then(size).clip(RoundedCornerShape(20.dp)).background(PanelRaised)) {
         Row(Modifier.fillMaxWidth().clickable { expanded=!expanded }.padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(AppLanguage.message(LocalAppContext.current,title),style=MaterialTheme.typography.titleMedium)
@@ -352,7 +358,9 @@ private val CardShape=RoundedCornerShape(26.dp)
             }
             Icon(if(expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,null,tint=Muted)
         }
-        AnimatedVisibility(expanded,enter=fadeIn(tween(160))+expandVertically(tween(200)),exit=fadeOut(tween(120))+shrinkVertically(tween(180))) {
+        AnimatedVisibility(expanded,
+            enter=if(motion) fadeIn(tween(160))+expandVertically(tween(200)) else EnterTransition.None,
+            exit=if(motion) fadeOut(tween(120))+shrinkVertically(tween(180)) else ExitTransition.None) {
             Column(Modifier.padding(start=18.dp,end=18.dp,bottom=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp),content=content)
         }
     }
