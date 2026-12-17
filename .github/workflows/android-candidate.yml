@@ -29,6 +29,8 @@ jobs:
           java-version: '17'
           cache: gradle
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - run: python3 scripts/package_native_curl.py --cache-dir .cache/native-curl
       - run: |
