@@ -20,6 +20,7 @@ class SettingsBackup(private val context: Context,private val store: LocalStore)
         }
         return JSONObject().put("schema",2).put("library",library).put("app","ZenithW").put("version",BuildConfig.VERSION_NAME)
             .put("theme",store.themeMode).put("language",store.language).put("dynamicColors",store.dynamicColors)
+            .apply { if(p.contains("animations")) put("animations",store.animations) }
             .put("configure",store.configureBeforeDownload).put("remember",store.rememberDownloadChoices)
             .put("preview",store.showMediaPreview).put("history",store.keepHistory)
             .put("concurrency",store.concurrentDownloads).put("smart",store.smartEnabled)
@@ -37,6 +38,7 @@ class SettingsBackup(private val context: Context,private val store: LocalStore)
             require(entry.getString("collection").length<=80 && entry.getString("collection").none(Char::isISOControl))
             entry.getBoolean("favorite")
         }
+        if(root.has("animations")) require(root.get("animations") is Boolean)
         require(root.getString("theme") in setOf("system","dark","light"))
         require(AppLanguage.choices.any { it.first == root.getString("language") })
         require(root.getInt("concurrency") in 1..5)
@@ -64,6 +66,7 @@ class SettingsBackup(private val context: Context,private val store: LocalStore)
         val root=validate(preview.root.toString().toByteArray()).root
         val p=context.getSharedPreferences("zenithw_v2",Context.MODE_PRIVATE)
         val editor=p.edit().putString("themeMode",root.getString("theme")).putString("language",root.getString("language"))
+            .apply { if(root.has("animations")) putBoolean("animations",root.getBoolean("animations")) }
             .putBoolean("dynamicColors",root.getBoolean("dynamicColors")).putBoolean("configureBeforeDownload",root.getBoolean("configure"))
             .putBoolean("rememberDownloadChoices",root.getBoolean("remember")).putBoolean("showMediaPreview",root.getBoolean("preview"))
             .putBoolean("smartEnabled",root.getBoolean("smart"))

@@ -170,6 +170,7 @@
     <string name="pref_system">Sistema</string>
     <string name="pref_light">Luz</string>
     <string name="pref_dark">Escuro</string>
+    <string name="pref_animations">Animações</string>
     <string name="pref_dynamic">Cores dinâmicas</string>
     <string name="pref_dynamic_summary">Use cores do papel de parede do dispositivo.</string>
     <string name="pref_configure">Mostrar configurações antes de baixar</string>

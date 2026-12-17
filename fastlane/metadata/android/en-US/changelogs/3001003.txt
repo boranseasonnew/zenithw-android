@@ -1,0 +1,1 @@
+Lavender design, Archivo typeface and updated app icon. Animation preferences follow Android until changed. Remux and Convert now show progress and completion in the tool panel.

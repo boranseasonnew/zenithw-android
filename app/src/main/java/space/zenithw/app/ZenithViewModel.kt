@@ -24,7 +24,7 @@ data class ScreenState(val tab: Int=0,val url: String="",val analyzing: Boolean=
     val playlistEntries: List<PlaylistEntry> = emptyList(),val playlistLoading: Boolean=false,
     val bulkLinks: List<BulkLinkInput> = listOf(BulkLinkInput()),val bulkMode: MediaMode=MediaMode.VIDEO,val submitting: Boolean=false,
     val analysisError: String?=null,val inspectSlow: Boolean=false,
-    val themeMode: String="system",val dynamicColors: Boolean=false,val configureBeforeDownload: Boolean=true,
+    val themeMode: String="system",val animations: Boolean=true,val dynamicColors: Boolean=false,val configureBeforeDownload: Boolean=true,
     val rememberDownloadChoices: Boolean=true,val showMediaPreview: Boolean=true,val keepHistory: Boolean=true,
     val updateIntervalHours: Int=24,val outputDirectory: String="",val separateMediaFolders: Boolean=false,
     val fromShare: Boolean=false,val duplicate: DownloadJob?=null, val importPreview: IncomingLinks.Import?=null,
@@ -34,7 +34,7 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
     private val mutableScreen=MutableStateFlow(ScreenState(profiles=app.vault.profiles(),
         autoUpdate=app.store.autoUpdate,channel=app.store.channel,cookieId=app.store.selectedCookieId,language=app.store.language,defaults=app.store.defaultOptions,
         bulkMode=if(app.store.defaultOptions.mode==MediaMode.AUDIO) MediaMode.AUDIO else MediaMode.VIDEO,
-        themeMode=app.store.themeMode,dynamicColors=app.store.dynamicColors,configureBeforeDownload=app.store.configureBeforeDownload,
+        themeMode=app.store.themeMode,animations=app.store.animations,dynamicColors=app.store.dynamicColors,configureBeforeDownload=app.store.configureBeforeDownload,
         rememberDownloadChoices=app.store.rememberDownloadChoices,showMediaPreview=app.store.showMediaPreview,
         keepHistory=app.store.keepHistory,updateIntervalHours=app.store.updateIntervalHours,
         outputDirectory=app.store.outputDirectory,separateMediaFolders=app.store.separateMediaFolders))
@@ -74,6 +74,16 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
         edit { it.copy(url=url,fromShare=false,homeJobId=null,message=null,analyzing=false,preview=null,playlistEntries=emptyList(),playlistLoading=false,analysisState=AnalysisState.Idle) }
     }
     /** A complete pasted URL opens immediately; ordinary character edits stay editable. */
+    fun resumeAppearance() {
+        val enabled=app.store.animations
+        edit { it.copy(animations=enabled) }
+        if(screen.value.tab==0) prepareLink()
+    }
+
+    fun prepareLink() {
+        if(!screen.value.analyzing) app.applicationScope.launch { app.engine.prepareMetadataRuntime() }
+    }
+
     fun inputUrl(value: String) {
         val pasted=value.length-mutableScreen.value.url.length>4
         url(value)
@@ -454,7 +464,7 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
     }
     fun reloadPreferences() {
         edit { it.copy(defaults=app.store.defaultOptions,themeMode=app.store.themeMode,language=app.store.language,
-            dynamicColors=app.store.dynamicColors,configureBeforeDownload=app.store.configureBeforeDownload,
+            animations=app.store.animations,dynamicColors=app.store.dynamicColors,configureBeforeDownload=app.store.configureBeforeDownload,
             rememberDownloadChoices=app.store.rememberDownloadChoices,showMediaPreview=app.store.showMediaPreview,keepHistory=app.store.keepHistory) }
     }
     fun automatic(value: Boolean) { app.store.autoUpdate=value; edit { it.copy(autoUpdate=value) } }
@@ -463,6 +473,7 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
     fun downloadChoices(value: DownloadOptions) { inspectionOptions=value;if(app.store.rememberDownloadChoices) defaults(value) }
     fun preference(key: String,value: Boolean) {
         when(key) {
+            "animations" -> app.store.animations=value
             "dynamicColors" -> app.store.dynamicColors=value
             "configureBeforeDownload" -> app.store.configureBeforeDownload=value
             "rememberDownloadChoices" -> app.store.rememberDownloadChoices=value
@@ -471,7 +482,7 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
             "separateMediaFolders" -> app.store.separateMediaFolders=value
             else -> return
         }
-        edit { it.copy(dynamicColors=app.store.dynamicColors,configureBeforeDownload=app.store.configureBeforeDownload,
+        edit { it.copy(animations=app.store.animations,dynamicColors=app.store.dynamicColors,configureBeforeDownload=app.store.configureBeforeDownload,
             rememberDownloadChoices=app.store.rememberDownloadChoices,showMediaPreview=app.store.showMediaPreview,
             keepHistory=app.store.keepHistory,separateMediaFolders=app.store.separateMediaFolders) }
     }

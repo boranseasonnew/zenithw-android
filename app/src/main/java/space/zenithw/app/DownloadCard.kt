@@ -85,9 +85,9 @@ internal fun mediaSize(bytes: Long): String {
                     if(job.progressKnown) Text("${job.progress.toInt()}%",style=MaterialTheme.typography.labelMedium)
                 }
                 if(active && (!job.progressKnown || job.state!=JobState.RUNNING))
-                    LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),color=Silver,trackColor=Hairline)
+                    LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),color=MaterialTheme.colorScheme.primary,trackColor=Hairline)
                 else LinearProgressIndicator(progress={ job.progress/100f },modifier=Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
-                    color=if(job.state==JobState.COMPLETED) Success else Silver,trackColor=Hairline)
+                    color=if(job.state==JobState.COMPLETED) Success else MaterialTheme.colorScheme.primary,trackColor=Hairline)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                     Text(if(job.bytesDownloaded>0 && job.totalBytes>0 && active) "${mediaSize(job.bytesDownloaded)} / ${mediaSize(job.totalBytes)}"
                         else mediaSize(job.totalBytes.takeIf { it>0 } ?: job.bytesDownloaded),color=Muted,style=MaterialTheme.typography.labelMedium)

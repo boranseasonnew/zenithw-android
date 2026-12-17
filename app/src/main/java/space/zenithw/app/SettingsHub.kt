@@ -96,7 +96,7 @@ private val categories=listOf(
     fun update(next: DownloadOptions)=model.defaults(next)
     if(active=="about") { AboutScreen { navigate(null) };return }
     BackHandler(active!=null) { navigate(null) }
-    AnimatedContent(active,transitionSpec={ fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },label="settings-page") { category ->
+    AnimatedContent(active,transitionSpec={ if(screen.animations) fadeIn(tween(160)) togetherWith fadeOut(tween(100)) else (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None).using(null) },label="settings-page") { category ->
         pageStates.SaveableStateProvider(category ?: "settings-root") {
         val scroll=rememberLazyListState()
         LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -140,6 +140,7 @@ private val categories=listOf(
                         when(category) {
                             "appearance" -> {
                                 OptionPicker(texts.getString(R.string.pref_theme),listOf("system" to texts.getString(R.string.pref_system),"light" to texts.getString(R.string.pref_light),"dark" to texts.getString(R.string.pref_dark)),screen.themeMode,model::theme)
+                                OptionSwitch(texts.getString(R.string.pref_animations),value=screen.animations) { model.preference("animations",it) }
                                 if(Build.VERSION.SDK_INT>=31) OptionSwitch(texts.getString(R.string.pref_dynamic),texts.getString(R.string.pref_dynamic_summary),screen.dynamicColors) { model.preference("dynamicColors",it) }
                             }
                             "interaction" -> {

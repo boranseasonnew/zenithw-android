@@ -13,6 +13,8 @@ import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity: ComponentActivity() {
@@ -23,7 +25,12 @@ class MainActivity: ComponentActivity() {
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         if(savedInstanceState==null) receive(intent)
-        setContent {
+        // One lifecycle-bound scale covers Material sheets, switches and other implicit transitions.
+        val motion=object : MotionDurationScale {
+            override val scaleFactor: Float
+                get()=if(model.screen.value.animations) 1f else 0f
+        }
+        setContent(parent=window.decorView.createLifecycleAwareWindowRecomposer(motion,lifecycle)) {
             val screen by model.screen.collectAsStateWithLifecycle()
             ZenithTheme(mode=screen.themeMode,dynamicColors=screen.dynamicColors) {
                 ZenithApp(model,onDownload={ options ->
@@ -38,7 +45,7 @@ class MainActivity: ComponentActivity() {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); receive(intent) }
-    override fun onResume() { super.onResume(); model.refreshProfiles() }
+    override fun onResume() { super.onResume(); model.refreshProfiles(); model.resumeAppearance() }
     private fun receive(intent: Intent?) {
         try {
         if(intent?.action in setOf(Intent.ACTION_SEND,Intent.ACTION_SEND_MULTIPLE) && intent?.type=="text/plain") {

@@ -171,6 +171,7 @@ Sitio web de</string>
     <string name="pref_system">Sistema</string>
     <string name="pref_light">Luz</string>
     <string name="pref_dark">Oscuro</string>
+    <string name="pref_animations">Animaciones</string>
     <string name="pref_dynamic">Colores dinámicos</string>
     <string name="pref_dynamic_summary">Utilice colores del fondo de pantalla del dispositivo.</string>
     <string name="pref_configure">Mostrar configuración antes de descargar</string>
