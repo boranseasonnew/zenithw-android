@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
-</p>
-
 # Metadata performance: 2.3.1 → 2.4.0
 
 Measured on Android 13 x86_64 GitHub-hosted emulators, one paired pass on separate ephemeral runners of the same class. Baseline bundled yt-dlp 2026.08.19; candidate 2026.10.21. These results include the engine update and are not an isolated algorithm comparison. No physical device was attached; the reported 24-second phone result was not reproduced on that device. No timed Seal comparison was performed.

@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
-</p>
-
 # ZenithW Android 3.1.2 · Temel güncellemeler
 
 ## Arayüz ve araçlar

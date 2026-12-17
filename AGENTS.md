@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
-</p>
-
 # Git commit authorship
 
 - Keep Boran as the primary author: `boranseason <214559288+boranseasonnew@users.noreply.github.com>`.

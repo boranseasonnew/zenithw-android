@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
-</p>
-
 # Download flow maintenance — 23 October 2026
 
 These changes build on the published 2.3.0 source. They do not establish a new

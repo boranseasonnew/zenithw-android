@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
-</p>
-
 # Android 3.1.0 engineering audit
 
 Base: `758a7c0` (3.0.0). Working branch: `feature/android-3.1.0`.

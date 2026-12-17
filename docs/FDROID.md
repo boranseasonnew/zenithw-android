@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
-</p>
-
 # F-Droid packaging
 
 Build from the public source with JDK 17, Android SDK 36 and build-tools 36.0.0:

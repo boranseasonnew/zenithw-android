@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/assets/zenithw-logo.png" width="64" height="64" alt="ZenithW logo">
-</p>
-
 # Android indirme motoru: hata incelemesi
 
 İnceleme tarihi: 7 Ekim 2026.
