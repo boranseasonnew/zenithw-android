@@ -1,0 +1,66 @@
+name: ZenithW Android repository
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Android release"]
+    types: [completed]
+  release:
+    types: [published]
+  push:
+    branches: [codex/android-distribution]
+    paths: ['scripts/android-repo*', '.github/workflows/android-repo.yml']
+permissions:
+  contents: read
+concurrency:
+  group: zenith-index-${{ github.event_name == 'push' && 'test' || 'stable' }}
+  cancel-in-progress: false
+jobs:
+  index:
+    if: >-
+      github.repository == 'boranseasonnew/zenithw-android' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&
+      (github.event_name != 'release' || !github.event.release.prerelease)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'push' && github.sha || 'main' }}
+      - name: Install repository tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends qrencode apksigner aapt
+          python3 -m venv "$RUNNER_TEMP/fdroid-env"
+          "$RUNNER_TEMP/fdroid-env/bin/pip" install -q fdroidserver==2.4.6 androguard==4.1.4
+          echo "$RUNNER_TEMP/fdroid-env/bin" >> "$GITHUB_PATH"
+      - name: Verify the latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/android-repo.sh fetch
+      - name: Test with a disposable signing key
+        if: github.event_name == 'push' || (github.ref != 'refs/heads/main' && github.event_name != 'release')
+        run: bash scripts/android-repo.sh test
+      - name: Build and verify signed indexes
+        if: github.event_name != 'push' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+        env:
+          KEY_B64: ${{ secrets.ZENITH_INDEX_P12 }}
+          INDEX_PASSWORD: ${{ secrets.ZENITH_INDEX_PASSWORD }}
+        run: bash scripts/android-repo.sh sign
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        if: github.event_name != 'push' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+        with:
+          path: public
+  publish:
+    if: github.event_name != 'push' && (github.ref == 'refs/heads/main' || github.event_name == 'release')
+    needs: index
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
