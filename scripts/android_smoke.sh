@@ -4,7 +4,10 @@ mkdir -p smoke-results
 find smoke-results -type f -delete
 MODE="${1:-full}"
 trap 'adb logcat -d > smoke-results/logcat.txt; adb pull /sdcard/Android/data/space.zenithw.app.stable/files/smoke-ui smoke-results/ || true' EXIT
-./gradlew --no-daemon :app:assembleReleaseAndroidTest
+# CI shares the signed app and test APK from the same Gradle invocation.
+if [[ -z "${GITHUB_ACTIONS:-}" ]]; then
+  ./gradlew --no-daemon :app:assembleReleaseAndroidTest
+fi
 # The current host adb can stall streaming an APK to the API 24 package manager.
 # Use push-based installation and bound adb commands so failures retain diagnostics.
 timeout 60 adb wait-for-device
@@ -71,12 +74,19 @@ fi
 for method in realFormatsCacheAvoidsNetworkAndPreservesQueryIdentity cancellationUnblocksReplacementAndDoesNotLeaveWorkerBusy sourceFailureRetainsRuntimeAndPlaylistCacheAvoidsAnotherRequest; do
   run_test "$method" MetadataOptimizationTest
 done
-for method in pythonPreambleIsHandledBeforeZipParsing ordinaryZipIsAlsoReadable realBundledZipappIsReadable malformedArchivesHaveActionableErrors oversizedVersionFileIsRejected; do
-  run_test "$method" EngineArchiveTest
-done
-for method in releasePageFailureUsesAssetRoute blockedRedirectsUseOfficialApi blockedAssetUsesApiDownloadAndKeepsVersion untrustedRedirectIsNeverRequested oversizedResponseIsRejectedAndCacheIsDisabled failureNamesLookupStageAndHttpStatus corruptUpdatePreservesWorkingEngine mismatchedVersionKeepsWorkingEngineAndNamesBothVersions; do
-  run_test "$method" EngineUpdateSourceTest
-done
+# These two suites use local fixtures. Keep the restart tests below isolated.
+run_suite() {
+  local suite="$1" expected="$2"
+  if adb shell am instrument -w -r -e class "space.zenithw.app.$suite" \
+    "$TEST_PACKAGE/androidx.test.runner.AndroidJUnitRunner" | tee "smoke-results/$suite.txt" \
+    && grep -Fq "OK ($expected tests)" "smoke-results/$suite.txt"; then
+    return 0
+  fi
+  FAILED_TESTS+=("$suite")
+  echo "FAILED: $suite (expected $expected tests)"
+}
+run_suite EngineArchiveTest 5
+run_suite EngineUpdateSourceTest 8
 run_test updateChannels
 run_test saveNightlyEngineForRestart
 adb shell am force-stop "$PACKAGE"
