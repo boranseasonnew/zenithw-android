@@ -1,6 +1,6 @@
 # Android native HTTP runtime
 
-Zenith packages the official Android executable from
+Zenith builds the Android command-line tool using the full static library from
 [lexiforest/curl-impersonate v2.3.2](https://github.com/lexiforest/curl-impersonate/releases/tag/v2.3.2)
 to provide a supported browser TLS profile independently of Python's OpenSSL.
 This integration is independently implemented; no Seal application code is copied.
@@ -13,7 +13,7 @@ and the complete upstream license file digests. The selected profile is
 reviewing and verifying all of these records again.
 
 Run `python scripts/package_native_curl.py` before the Android build. This
-stdlib-only script downloads from the pinned official HTTPS release, verifies
+script uses Git, Python and Android NDK 28.2.13676358. It downloads from the pinned official HTTPS release, verifies
 archive and member hashes, reads only named regular files without extracting
 archive paths, and checks each Android PIE ELF before writing
 `app/src/main/jniLibs/<abi>/libzenithcurl.so`. Downloaded executables are not run
@@ -29,7 +29,7 @@ complete individual notices for terms, copyrights, and acknowledgments.
 Some release notices cover components not linked into the Android variant.
 The files are preserved rather than replacing their terms with this summary.
 
-The official Android binaries target API 21 and depend on Android's `libc`,
+The rebuilt Android executables target API 24 and depend on Android's `libc`,
 `libdl`, `libm`, and `libc++_shared.so`. Zenith already ships the latter with
 its Python/aria2 runtime; subprocesses must retain its existing
 `LD_LIBRARY_PATH`. This dependency must be tested for all supported ABIs.
@@ -38,15 +38,16 @@ integration does not substitute public DNS servers or bypass the device VPN.
 TLS certificate checks remain enabled; the HTTP adapter supplies the existing
 Python CA bundle explicitly rather than relying on upstream build-machine paths.
 
-## Current compatibility limit
+## 3.1.4 packaging
 
-These v2.3.2 release executables have **4 KiB ELF load alignment**. They are
-not certified for native execution on 16 KiB page-size devices. Android ZIP
-alignment alone cannot repair this ELF limitation. `--require-16k` deliberately
-rejects these artifacts; supporting those devices requires rebuilding the
-upstream source and its dependencies with the appropriate linker settings,
-then replacing the verified pins. Do not describe this build as universally
-16 KiB compatible or as a fully source-built distribution.
+The unmodified Android executables have 4 KiB alignment. Their original pins
+remain in the manifest for license and archive checks. The APK uses a separate
+16 KiB-aligned executable. The build applies the CLI and header changes from
+the pinned curl-impersonate patch to curl 8.23.0, compiles the client with
+the NDK and links the official full static archive. The manifest pins these
+inputs and the resulting executables separately in `static_sha256` and
+`linked_sha256`. No TLS library is compiled from scratch by this recipe.
+Run `python scripts/check_apk_elf.py path/to/app.apk` after packaging.
 
 Static artifact checks and local adapter tests do not prove that a particular
 site accepts a particular real phone's network path, VPN or account cookies.

@@ -76,6 +76,11 @@ internal class MetadataRuntime(private val context: Context) {
     suspend fun execute(request: YoutubeDLRequest?,url: String="",snapshot: File?=null,onEvent: (JSONObject)->Unit={}): JSONObject =
         suspendCancellableCoroutine { continuation ->
             val owned=AtomicReference<Worker?>()
+            // Cancellation and executor cleanup can race. Finish detaching the
+            // process before the executor can hand it to the next request.
+            fun stopOwned() = synchronized(owned) {
+                owned.getAndSet(null)?.let(::stop)
+            }
             val enqueued=SystemClock.elapsedRealtime()
             val future=executor.submit {
                 try {
@@ -83,31 +88,39 @@ internal class MetadataRuntime(private val context: Context) {
                     val previous=worker
                     val started=SystemClock.elapsedRealtime()
                     val version=revision()
-                    if(request == null && reusable(previous, version)) {
-                        continuation.resume(JSONObject().put("event","pong"))
-                        return@submit
-                    }
                     var current = start(version, started)
                     var spawnMs = SystemClock.elapsedRealtime() - started
+                    if (current === previous && !continuation.isActive) return@submit
                     owned.set(current)
-                    if (!continuation.isActive) { owned.getAndSet(null)?.let(::stop); return@submit }
-                    if (current === previous && InspectionPolicy.shouldProbeWorker(current.lastReply, started)) {
+                    if (!continuation.isActive) { stopOwned(); return@submit }
+                    if (current === previous && (request == null || InspectionPolicy.shouldProbeWorker(current.lastReply, started))) {
                         val beganProbe = SystemClock.elapsedRealtime()
-                        try {
+                        val reply = try {
                             write(current, ping())
-                            if (read(current).optString("event") != "pong") throw IOException("Metadata liveness probe failed")
+                            read(current).also {
+                                if (it.optString("event") != "pong") throw IOException("Metadata liveness probe failed")
+                            }
                         } catch (_: IOException) {
                             // No inspect command went out. A worker that exited
                             // after the liveness check can be replaced safely.
-                            owned.getAndSet(null)?.let(::stop)
+                            stopOwned()
                             if (!continuation.isActive) return@submit
                             val restartedAt = SystemClock.elapsedRealtime()
                             current = start(version, restartedAt)
                             spawnMs += SystemClock.elapsedRealtime() - restartedAt
                             owned.set(current)
+                            null
                         }
-                        onEvent(JSONObject().put("event", "runtime_probe")
-                            .put("duration_ms", SystemClock.elapsedRealtime() - beganProbe))
+                        if (reply != null) {
+                            current.lastReply = SystemClock.elapsedRealtime()
+                            onEvent(JSONObject().put("event", "runtime_probe")
+                                .put("duration_ms", current.lastReply - beganProbe))
+                            if (request == null) {
+                                owned.compareAndSet(current, null)
+                                continuation.resume(reply)
+                                return@submit
+                            }
+                        }
                     }
                     val state = when {
                         current === previous -> "reused"
@@ -118,40 +131,41 @@ internal class MetadataRuntime(private val context: Context) {
                     onEvent(JSONObject().put("event","runtime_process").put("reused",current===previous)
                         .put("state",state).put("queue_ms",started-enqueued)
                         .put("spawn_ms",spawnMs))
-                    if(!continuation.isActive) { owned.getAndSet(null)?.let(::stop);return@submit }
+                    if(!continuation.isActive) { stopOwned();return@submit }
                     val body=if(request==null) ping() else
                         JSONObject().put("operation","inspect").put("url",url)
                             .put("snapshot",requireNotNull(snapshot).absolutePath).put("args",JSONArray(request.buildCommand()))
                     write(current, body)
                     while(continuation.isActive) {
                         val event=read(current)
+                        val kind = event.getString("event")
+                        // Once a terminal frame is consumed even a cancelled
+                        // UI callback cannot leave unread data in this pipe.
+                        if (kind == "pong" || kind == "result" || kind == "error") {
+                            current.lastReply = SystemClock.elapsedRealtime()
+                            owned.compareAndSet(current, null)
+                        }
                         onEvent(event)
-                        when(event.getString("event")) {
+                        when(kind) {
                             "pong","result" -> {
-                                current.lastReply = SystemClock.elapsedRealtime()
-                                // A later caller can reuse this worker. Cancelling
-                                // delivery of this completed response must not stop it.
-                                owned.compareAndSet(current, null)
                                 continuation.resume(event)
                                 return@submit
                             }
                             "error" -> {
-                                current.lastReply = SystemClock.elapsedRealtime()
                                 // A valid source error leaves the protocol aligned.
                                 // Keep imports alive for a corrected URL or login retry.
                                 val capability=if(event.optBoolean("impersonation_unavailable")) " BROWSER_IMPERSONATION_UNAVAILABLE" else ""
-                                owned.compareAndSet(current, null)
                                 continuation.resumeWithException(IOException("ERROR: metadata ${event.optString("code","failed")}$capability"))
                                 return@submit
                             }
                         }
                     }
-                    owned.getAndSet(null)?.let(::stop)
                 } catch(error: Throwable) {
-                    owned.getAndSet(null)?.let(::stop)
                     if(continuation.isActive) continuation.resumeWithException(error)
+                } finally {
+                    stopOwned()
                 }
             }
-            continuation.invokeOnCancellation { owned.getAndSet(null)?.let(::stop);future.cancel(true) }
+            continuation.invokeOnCancellation { stopOwned();future.cancel(true) }
         }
 }

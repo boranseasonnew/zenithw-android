@@ -1,5 +1,12 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package space.zenithw.app
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.ui.draw.clip
+import space.zenithw.app.icons.DeleteOutline
+import space.zenithw.app.icons.OpenInNew
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -9,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,8 +52,9 @@ import space.zenithw.app.icons.StarBorder
     var grid by rememberSaveable { mutableStateOf(false) }
     var filters by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var delete by remember { mutableStateOf(false) }
+    var deleteIds by remember { mutableStateOf(emptySet<String>()) }
     var collection by rememberSaveable { mutableStateOf("") }
+    var collectionDraft by rememberSaveable { mutableStateOf<String?>(null) }
     var count by rememberSaveable { mutableIntStateOf(50) }
     val scope=rememberCoroutineScope()
     var exporting by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -77,6 +85,11 @@ import space.zenithw.app.icons.StarBorder
         if(!history) found.sortedWith(compareByDescending<DownloadJob> { it.priority }.thenBy { it.queueOrder })
         else when(sort) { "name" -> found.sortedBy { it.title.lowercase() };"size" -> found.sortedByDescending { it.totalBytes };"duration" -> found.sortedByDescending { it.durationSeconds };else -> found.sortedByDescending { it.createdAt } }
     }
+    val visibleIds=remember(visible) { visible.mapTo(linkedSetOf()) { it.id } }
+    LaunchedEffect(visibleIds) {
+        selected=selected.filter { it in visibleIds }
+        deleteIds=deleteIds.intersect(visibleIds)
+    }
     val missing by produceState<Set<String>>(emptySet(),jobs.filter { it.state==JobState.COMPLETED }.map { it.id to it.files }) {
         value=withContext(Dispatchers.IO) { jobs.filter { it.state==JobState.COMPLETED && it.files.isNotEmpty() }.filter { job ->
             job.files.none { file -> runCatching { context.contentResolver.openFileDescriptor(Uri.parse(file),"r")?.use { true } ?: false }.getOrDefault(false) }
@@ -86,17 +99,30 @@ import space.zenithw.app.icons.StarBorder
     fun move(id: String,to: Int) {
         val ids=queue.map { it.id }.toMutableList();ids.remove(id);ids.add(to.coerceIn(0,ids.size),id);model.reorderQueue(ids)
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        item { Choices(listOf("queue" to texts.getString(R.string.queue_filter),"history" to texts.getString(R.string.history_filter)),if(history) "history" else "queue") { history=it=="history";selected=emptyList() } }
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=14.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         item {
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(texts.getString(R.string.files),Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium)
-                IconButton(onClick={ filters=!filters }) { Icon(Icons.Outlined.FilterList,texts.getString(R.string.feature_filters)) }
-                if(history) IconButton(onClick={ grid=!grid }) { Icon(Icons.Outlined.GridView,texts.getString(R.string.feature_grid)) }
+            TabRow(selectedTabIndex=if(history) 1 else 0,containerColor=Ink) {
+                listOf(R.string.queue_filter,R.string.history_filter).forEachIndexed { i,label ->
+                    Tab(selected=history==(i==1),onClick={ history=i==1;selected=emptyList();state="all" },
+                        text={ Text(texts.getString(label)) })
+                }
             }
-            OutlinedTextField(search,{ search=it;count=50 },label={ Text(texts.getString(R.string.feature_search)) },modifier=Modifier.fillMaxWidth(),singleLine=true)
         }
-        if(!history) item {
+        item {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(search,{ search=it;count=50 },
+                    placeholder={ Text(texts.getString(R.string.feature_search),maxLines=1,overflow=TextOverflow.Ellipsis) },
+                    leadingIcon={ Icon(Icons.Outlined.Search,null) },
+                    modifier=Modifier.weight(1f),singleLine=true,shape=RoundedCornerShape(18.dp))
+                FilledTonalIconToggleButton(checked=filters,onCheckedChange={ filters=it }) {
+                    Icon(Icons.Outlined.FilterList,texts.getString(R.string.feature_filters))
+                }
+                if(history) FilledTonalIconToggleButton(checked=grid,onCheckedChange={ grid=it }) {
+                    Icon(Icons.Outlined.GridView,texts.getString(R.string.feature_grid))
+                }
+            }
+        }
+        if(!history && filters) item {
             OptionPicker(texts.getString(R.string.feature_concurrency),(1..5).map { it.toString() to it.toString() },concurrency.toString()) { concurrency=it.toInt();model.queueConcurrency(concurrency) }
         }
         if(filters) item {
@@ -112,17 +138,30 @@ import space.zenithw.app.icons.StarBorder
             }
         }
         if(selected.isNotEmpty()) item {
-            Text("${selected.size} / ${visible.size}")
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick={ selected=visible.map { it.id } }) { Text(texts.getString(R.string.feature_select_all)) }
-                if(history) {
-                    TextButton(onClick={ exportPicker.launch(null) },enabled=exporting==null) { Text(texts.getString(R.string.feature_export)) }
-                    TextButton(onClick={ runCatching { openFiles(context,jobs.filter { it.id in selected }.flatMap { it.files },true) }.onFailure { model.showMessage(texts.getString(R.string.no_opener)) } }) { Text(texts.getString(R.string.share)) }
-                    TextButton(onClick={ delete=true }) { Text(texts.getString(R.string.feature_delete)) }
-                    TextButton(onClick={ selected.forEach { model.collection(it,collection) } }) { Text(texts.getString(R.string.feature_collection)) }
-                } else {
-                    TextButton(onClick={ selected.forEach(model::cancel);selected=emptyList() }) { Text(texts.getString(R.string.cancel_download)) }
-                    TextButton(onClick={ selected.forEach(model::pauseQueued) }) { Text(texts.getString(R.string.feature_pause)) }
+            Surface(shape=RoundedCornerShape(18.dp),color=Panel) {
+                Column(Modifier.padding(10.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        IconButton(onClick={ selected=emptyList() }) { Icon(Icons.Outlined.Close,texts.getString(R.string.close_window)) }
+                        Text(selected.size.toString(),Modifier.padding(vertical=12.dp,horizontal=4.dp),style=MaterialTheme.typography.titleMedium)
+                        TextButton(onClick={ selected=visibleIds.toList() }) {
+                            Text(texts.getString(R.string.feature_select_all))
+                        }
+                        if(history) DeleteAction { deleteIds=selected.toSet() }
+                    }
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        if(history) {
+                            FilledTonalButton(onClick={ exportPicker.launch(null) },enabled=exporting==null) { Text(texts.getString(R.string.feature_export)) }
+                            FilledTonalButton(onClick={ runCatching { openFiles(context,jobs.filter { it.id in selected }.flatMap { it.files },true) }.onFailure { model.showMessage(texts.getString(R.string.no_opener)) } }) {
+                                Icon(Icons.Outlined.Share,null,Modifier.size(17.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(texts.getString(R.string.share))
+                            }
+                            TextButton(onClick={ collectionDraft=visible.filter { it.id in selected }.map { it.collection }.distinct().singleOrNull().orEmpty() }) { Text(texts.getString(R.string.feature_collection)) }
+                        } else {
+                            TextButton(onClick={ selected.forEach(model::cancel);selected=emptyList() }) { Text(texts.getString(R.string.cancel_download)) }
+                            TextButton(onClick={ selected.forEach(model::pauseQueued) }) { Text(texts.getString(R.string.feature_pause)) }
+                        }
+                    }
                 }
             }
         }
@@ -139,12 +178,22 @@ import space.zenithw.app.icons.StarBorder
                     val index=queue.indexOfFirst { it.id==job.id }
                     val onDragMove by rememberUpdatedState<(Int)->Unit> { direction -> move(job.id,index+direction) }
                     var drag by remember { mutableFloatStateOf(0f) }
-                    Surface(Modifier.weight(1f),color=Panel,shape=RoundedCornerShape(22.dp),border=BorderStroke(1.dp,Hairline)) {
-                        Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                            JobCover(job,Modifier.fillMaxWidth().height(if(grid) 96.dp else 120.dp))
+                    Surface(Modifier.weight(1f),color=Panel,shape=RoundedCornerShape(22.dp),border=BorderStroke(1.dp,if(job.id in selected) MaterialTheme.colorScheme.primary else Hairline.copy(alpha=.5f))) {
+                        Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                            if(grid && history) JobCover(job,Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(14.dp)))
+                            else MediaTile(job,Modifier.fillMaxWidth().height(154.dp),localOnly=false) {
+                                if(!history) FilledTonalIconButton(onClick={ model.cancel(job.id) }) {
+                                    Icon(androidx.compose.material.icons.Icons.Outlined.Close,texts.getString(R.string.cancel_download))
+                                }
+                            }
                             Row(verticalAlignment=Alignment.CenterVertically) {
                                 Checkbox(job.id in selected,{ selected=if(it) selected+job.id else selected-job.id })
-                                Text(job.title,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleSmall)
+                                if(grid && history) Text(job.title,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleSmall)
+                                else Text(texts.getString(jobStateResource(job.state)),Modifier.weight(1f),
+                                    color=if(job.state==JobState.COMPLETED) Success else Muted,style=MaterialTheme.typography.labelLarge)
+                                if(history && !grid) IconButton(onClick={ model.favorite(job.id) }) {
+                                    Icon(if(job.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,texts.getString(R.string.feature_favorites))
+                                }
                                 if(!history) Icon(Icons.Outlined.DragHandle,texts.getString(R.string.feature_reorder),Modifier.size(48.dp).pointerInput(job.id) {
                                     detectDragGesturesAfterLongPress(onDragStart={ drag=0f },onDrag={ change,delta ->
                                         change.consume();drag+=delta.y
@@ -152,20 +201,31 @@ import space.zenithw.app.icons.StarBorder
                                     })
                                 })
                             }
-                            Text(texts.getString(jobStateResource(job.state)),color=Muted)
+                            if(grid && history) Text(texts.getString(jobStateResource(job.state)),color=Muted)
                             if(job.id in missing) Text(texts.getString(R.string.feature_missing),color=MaterialTheme.colorScheme.error)
-                            Text(listOfNotNull(job.totalBytes.takeIf { it>0 }?.let(::mediaSize),job.durationSeconds.takeIf { it>0 }?.let { mediaDuration(it.toLong()) },job.speedBytes.takeIf { it>0 }?.let { "${mediaSize(it)}/s" },job.etaSeconds.takeIf { it>0 }?.let { "~${mediaDuration(it)}" }).joinToString(" · "),style=MaterialTheme.typography.labelSmall)
+                            if(!history || grid) Text(listOfNotNull(job.totalBytes.takeIf { it>0 }?.let(::mediaSize),job.durationSeconds.takeIf { it>0 }?.let { mediaDuration(it.toLong()) },job.speedBytes.takeIf { it>0 }?.let { "${mediaSize(it)}/s" },job.etaSeconds.takeIf { it>0 }?.let { "~${mediaDuration(it)}" }).joinToString(" · "),style=MaterialTheme.typography.labelSmall)
                             if(job.state in setOf(JobState.RUNNING,JobState.SAVING)) {
                                 if(job.progressKnown) LinearProgressIndicator(progress={ job.progress/100f },modifier=Modifier.fillMaxWidth())
                                 else LinearProgressIndicator(Modifier.fillMaxWidth())
                             }
                             FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                 if(history) {
-                                    IconButton(onClick={ model.favorite(job.id) }) { Icon(if(job.favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,texts.getString(R.string.feature_favorites)) }
-                                    if(job.files.isNotEmpty()) {
-                                        TextButton(onClick={ onOpen(job,false) }) { Text(texts.getString(R.string.open)) }
-                                        TextButton(onClick={ model.toolSource=job.files.first();model.tab(5) }) { Text(texts.getString(R.string.feature_tools)) }
+                                    if(grid) IconButton(onClick={ model.favorite(job.id) }) {
+                                        Icon(if(job.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,texts.getString(R.string.feature_favorites))
                                     }
+                                    if(job.files.isNotEmpty()) {
+                                        FilledTonalButton(enabled=job.id !in missing,onClick={ onOpen(job,false) },contentPadding=PaddingValues(horizontal=14.dp)) {
+                                            Icon(Icons.Outlined.OpenInNew,null,Modifier.size(17.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(texts.getString(R.string.open))
+                                        }
+                                        FilledTonalButton(enabled=job.id !in missing,onClick={ model.toolSource=job.files.first();model.tab(5) },contentPadding=PaddingValues(horizontal=12.dp)) {
+                                            Icon(Icons.Outlined.Build,null,Modifier.size(17.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(texts.getString(R.string.feature_tools))
+                                        }
+                                    }
+                                    DeleteAction { deleteIds=setOf(job.id) }
                                     if(job.state in setOf(JobState.FAILED,JobState.CANCELLED,JobState.SKIPPED)) TextButton(onClick={ model.retry(job) }) { Text(texts.getString(R.string.retry)) }
                                 } else {
                                     if(job.state==JobState.QUEUED) {
@@ -174,23 +234,35 @@ import space.zenithw.app.icons.StarBorder
                                         OptionPicker(texts.getString(R.string.feature_priority),listOf("-1" to "−","0" to "=","1" to "+"),job.priority.toString()) { model.priority(job.id,it.toInt()) }
                                     }
                                     if(job.state==JobState.PAUSED) TextButton(onClick={ model.resumeQueued(job.id) }) { Text(texts.getString(R.string.feature_resume)) }
-                                    TextButton(onClick={ model.cancel(job.id) }) { Text(texts.getString(R.string.cancel_download)) }
+
                                 }
                                 if(job.state==JobState.FAILED) Text(recoveryMessage(texts,runCatching { RecoveryKind.valueOf(job.failureKind) }.getOrDefault(RecoveryPolicy.classify(job.detail))),style=MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
                 }
+                if(grid && history && row.size==1) Spacer(Modifier.weight(1f))
             }
         }
         if(visible.size>count) item { TextButton(onClick={ count+=50 }) { Text(texts.getString(R.string.feature_more)) } }
         item { Text("Σ ${mediaSize(jobs.filter { it.state==JobState.COMPLETED }.sumOf { it.totalBytes })}",color=Muted) }
     }
-    if(delete) AlertDialog(onDismissRequest={ delete=false },title={ Text(texts.getString(R.string.feature_delete)) },text={ Text(texts.getString(R.string.feature_delete_warning)) },
+    if(history && selected.isNotEmpty() && collectionDraft!=null) AlertDialog(
+        onDismissRequest={ collectionDraft=null },
+        title={ Text(texts.getString(R.string.feature_collection)) },
+        text={ OutlinedTextField(collectionDraft.orEmpty(),{ collectionDraft=it.take(80) },singleLine=true) },
+        confirmButton={ Button(onClick={
+            val name=collectionDraft.orEmpty().trim()
+            selected.forEach { model.collection(it,name) }
+            collectionDraft=null
+        }) { Text(texts.getString(R.string.feature_save)) } },
+        dismissButton={ TextButton(onClick={ collectionDraft=null }) { Text(texts.getString(R.string.cancel_download)) } }
+    )
+    if(deleteIds.isNotEmpty()) AlertDialog(onDismissRequest={ deleteIds=emptySet() },title={ Text("${texts.getString(R.string.feature_delete)} (${deleteIds.size})") },text={ Text(texts.getString(R.string.feature_delete_warning)) },
         confirmButton={ Column {
-            TextButton(onClick={ model.deleteEntries(selected.toSet(),false);selected=emptyList();delete=false }) { Text(texts.getString(R.string.feature_entry_only)) }
-            TextButton(onClick={ model.deleteEntries(selected.toSet(),true);selected=emptyList();delete=false }) { Text(texts.getString(R.string.feature_physical)) }
-        } },dismissButton={ TextButton(onClick={ delete=false }) { Text(texts.getString(R.string.cancel_download)) } })
+            TextButton(onClick={ model.deleteEntries(deleteIds,false);selected=selected.filterNot { it in deleteIds };deleteIds=emptySet() }) { Text(texts.getString(R.string.feature_entry_only)) }
+            Button(colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,contentColor=MaterialTheme.colorScheme.onError),onClick={ model.deleteEntries(deleteIds,true);selected=selected.filterNot { it in deleteIds };deleteIds=emptySet() }) { Text(texts.getString(R.string.feature_physical)) }
+        } },dismissButton={ TextButton(onClick={ deleteIds=emptySet() }) { Text(texts.getString(R.string.cancel_download)) } })
 }
 
 internal fun jobStateResource(state: JobState)=when(state) {
@@ -217,3 +289,13 @@ internal fun recoveryMessage(context: android.content.Context,kind: RecoveryKind
     RecoveryKind.CONVERSION -> R.string.feature_error_conversion
     else -> R.string.feature_error_engine
 })
+
+@Composable private fun DeleteAction(onClick:()->Unit) {
+    val error=MaterialTheme.colorScheme.error
+    Button(onClick=onClick,contentPadding=PaddingValues(horizontal=14.dp),
+        colors=ButtonDefaults.buttonColors(containerColor=error.copy(alpha=.16f),contentColor=error)) {
+        Icon(Icons.Outlined.DeleteOutline,null,Modifier.size(19.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(LocalAppContext.current.getString(R.string.feature_delete))
+    }
+}

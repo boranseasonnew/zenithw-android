@@ -3,6 +3,16 @@ package space.zenithw.app
 /** Bounded discovery, with an explicit patient retry for slow sites. Not a throughput claim. */
 object InspectionPolicy {
     private const val WORKER_IDLE_PROBE_MS = 110_000L
+    const val FOREGROUND_PING_MS = 60_000L
+
+    enum class Maintenance { WARM, WAIT, RELEASE }
+
+    fun maintenance(visible: Boolean, memoryPressure: Boolean) = when {
+        memoryPressure -> Maintenance.RELEASE
+        visible -> Maintenance.WARM
+        // No background pings. Let Python exit on its own after 120 s idle.
+        else -> Maintenance.WAIT
+    }
 
     // Near the worker's 120 s idle exit, verify it with a local ping before
     // posting an extraction command. A ping never opens the source.
@@ -11,7 +21,8 @@ object InspectionPolicy {
 
     fun remainingMillis(deadline: Long, now: Long): Long = (deadline - now).coerceAtLeast(0)
 
-    fun downloadPreviewWaitMillis(deadline: Long, now: Long): Long = remainingMillis(deadline, now).coerceAtMost(2_500L)
+    fun downloadPreviewWaitMillis(deadline: Long, now: Long, preparationStarted: Long = now): Long =
+        remainingMillis(minOf(deadline, preparationStarted + 2_500L), now)
 
     fun socketTimeout(slow: Boolean)=if(slow) 20 else 8
     fun totalTimeoutMillis(slow: Boolean)=if(slow) 90000L else 35000L

@@ -60,6 +60,7 @@ ZenithW Android — нативное приложение для Android, соз
 
 ```bash
 python3 scripts/package_native_curl.py
+python3 scripts/build_webp.py
 ./gradlew --no-daemon :app:assembleDebug
 ```
 

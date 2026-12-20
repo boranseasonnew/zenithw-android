@@ -34,17 +34,17 @@ internal fun mediaSize(bytes: Long): String {
         else String.format(Locale.getDefault(),"%.1f MB",bytes/1000_000.0)
 }
 
-@Composable internal fun JobCover(job: DownloadJob,modifier: Modifier=Modifier) {
+@Composable internal fun JobCover(job: DownloadJob,modifier: Modifier=Modifier,localOnly: Boolean=false) {
     val context=LocalContext.current
     val artwork=remember(context) { JobArtwork(context) }
     val local by produceState<File?>(null,job.id,job.files) { value=artwork.resolve(job) }
-    val request=remember(local,job.thumbnail,job.url,job.options.userAgent,job.options.cookieId) {
-        ImageRequest.Builder(context).data(local ?: job.thumbnail).apply {
-            if(local==null && job.thumbnail!=null) {
+    val request=remember(local,localOnly,job.thumbnail,job.url,job.options.userAgent,job.options.cookieId) {
+        ImageRequest.Builder(context).data(local ?: job.thumbnail.takeUnless { localOnly }).apply {
+            if(!localOnly && local==null && job.thumbnail!=null) {
                 val source=android.net.Uri.parse(job.url)
-                if(source.scheme=="https" && !source.host.isNullOrBlank()) setHeader("Referer","https://${source.host}/")
+                if(source.scheme=="https" && source.host?.matches(Regex("[A-Za-z0-9.-]+"))==true) setHeader("Referer","https://${source.host}/")
                 val agent=job.options.userAgent.ifBlank { (context.applicationContext as? ZenithApplication)?.vault?.userAgent(job.options.cookieId).orEmpty() }
-                if(agent.isNotBlank() && agent.none(Char::isISOControl)) setHeader("User-Agent",agent)
+                if(agent.isNotBlank() && agent.all { it.code in 32..126 }) setHeader("User-Agent",agent)
             }
         }.crossfade(true).build()
     }

@@ -47,8 +47,6 @@ fun TerminalWorkspace(model: ZenithViewModel, screen: ScreenState, onQueuedDownl
     }
     val txtPicker=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::importLinks) }
     Column(Modifier.fillMaxSize()) {
-        if(tab==0) TextButton(onClick={ txtPicker.launch(arrayOf("text/plain","application/octet-stream")) }) { Text(texts.getString(R.string.feature_import_txt)) }
-
         SecondaryTabRow(selectedTabIndex = tab, containerColor = Ink, contentColor = Silver) {
             listOf(R.string.terminal_batch, R.string.terminal_commands, R.string.terminal_logs).forEachIndexed { index, title ->
                 Tab(selected = tab == index, onClick = { selectTab(index) }, text = { Text(texts.getString(title)) })
@@ -57,7 +55,7 @@ fun TerminalWorkspace(model: ZenithViewModel, screen: ScreenState, onQueuedDownl
         Box(Modifier.weight(1f)) {
             when (tab) {
                 0 -> BulkDownloadScreen(screen, model::bulkLink, model::addBulkLink, model::removeBulkLink,
-                    model::bulkMode, model::url, { model.loadPlaylist() }, { if (model.enqueueBulk()) onQueuedDownload() })
+                    { txtPicker.launch(arrayOf("text/plain","application/octet-stream")) }, model::bulkMode, model::url, { model.loadPlaylist() }, { if (model.enqueueBulk()) onQueuedDownload() })
                 1 -> CommandComposer(model, screen, onStarted = { selectTab(2); onQueuedDownload() })
                 else -> CommandLogs(model)
             }
@@ -119,8 +117,8 @@ private fun CommandComposer(model: ZenithViewModel, screen: ScreenState, onStart
                     OutlinedTextField(link.url, { model.bulkLink(link.id, it) }, label = { Text(texts.getString(R.string.bulk_link_number, screen.bulkLinks.indexOf(link) + 1)) },
                         placeholder = { Text("https://…") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp))
-                    IconButton(onClick = { model.removeBulkLink(link.id) }, enabled = screen.bulkLinks.size > 1 || link.url.isNotEmpty()) {
-                        Icon(Icons.Outlined.Close, texts.getString(R.string.bulk_remove_link, screen.bulkLinks.indexOf(link) + 1))
+                    RemoveLinkButton(screen.bulkLinks.indexOf(link)+1,screen.bulkLinks.size>1 || link.url.isNotEmpty()) {
+                        model.removeBulkLink(link.id)
                     }
                 }
             }

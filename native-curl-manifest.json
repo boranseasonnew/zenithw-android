@@ -38,7 +38,9 @@
         "libc.so"
       ],
       "load_alignment": 4096,
-      "supports_16k": false
+      "supports_16k": false,
+      "static_sha256": "30868d5b9fe3de586e75d5fcdf12ed06b8d6e9490f6cdb2c5fe01d197c5c1b00",
+      "linked_sha256": "dc0f0b53c1dd64483d18bf259632f3cfa7ebcb4702a83f41621095aa14532c4e"
     },
     "armeabi-v7a": {
       "archive": "curl-impersonate-v2.3.2.armv7-linux-android.tar.gz",
@@ -56,7 +58,9 @@
         "libc.so"
       ],
       "load_alignment": 4096,
-      "supports_16k": false
+      "supports_16k": false,
+      "static_sha256": "482dd732a3c567aaa1c410cc64904136d2a15cd1a4449ed77f04aae477c90603",
+      "linked_sha256": "d00e44a8d4bcf07deb3a0dee53728a8ff3c3a3c8e0aa0ed9721004a68ae50148"
     },
     "x86": {
       "archive": "curl-impersonate-v2.3.2.x86-linux-android.tar.gz",
@@ -74,7 +78,9 @@
         "libc.so"
       ],
       "load_alignment": 4096,
-      "supports_16k": false
+      "supports_16k": false,
+      "static_sha256": "eacd33537972d6c506e53cffbd54123b211d28a6c624241c546c1c6ff6720d1a",
+      "linked_sha256": "28897d3bd5d3b2bc1443b1df0eb5f300316b2f69d6afff01859b81e32d7b12e2"
     },
     "x86_64": {
       "archive": "curl-impersonate-v2.3.2.x86_64-linux-android.tar.gz",
@@ -92,7 +98,10 @@
         "libc.so"
       ],
       "load_alignment": 4096,
-      "supports_16k": false
+      "supports_16k": false,
+      "static_sha256": "569ae80b01c7bc6129ca250fd0e676f41594ad18533c4fec1785f04577749789",
+      "linked_sha256": "d4c44c40898b977e295bc1559bc833379372f37b58b79054cf60f1324443fdee"
     }
-  }
+  },
+  "cli_commit": "3163ec065643ba20709f190111f42c3e1fe95273"
 }

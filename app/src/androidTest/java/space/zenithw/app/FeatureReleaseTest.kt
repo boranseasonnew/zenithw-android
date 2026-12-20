@@ -95,6 +95,13 @@ class FeatureReleaseTest {
         assertEquals(listOf(MediaChapter("Intro",0.0,10.0)),preview.chapters)
         assertTrue(mediaPreview(JSONObject(),"https://example.org/test").chapters.isEmpty())
     }
+    @Test fun legacyThumbnailOptionsAreSafeToRender() {
+        for(value in listOf("jpeg", "", "invalid", "PNG", "webp")) {
+            val options=DownloadOptions.from(JSONObject().put("thumbnailFormat",value))
+            assertEquals(when(value) { "PNG" -> "png"; "webp" -> "webp"; else -> "jpg" },options.thumbnailFormat)
+            DownloadPolicy.thumbnailPlan("VIDEO",options.container,options.audioFormat,true,true,options.thumbnailFormat)
+        }
+    }
     @Test fun sourceProfilesNeverCaptureSessions() {
         val old=app.store.smartEnabled
         try {

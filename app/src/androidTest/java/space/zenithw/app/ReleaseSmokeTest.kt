@@ -222,7 +222,7 @@ class ReleaseSmokeTest {
             val paste=settledBounds("Yapıştır")
             val download=settledBounds("İndir")
             val field=settledBounds("Video bağlantısı")
-            assertTrue("Paste and download belong to the lower-right action row", paste.centerX()>field.centerX() && download.left>=paste.right && paste.top>=field.bottom)
+            assertTrue("Paste and download share the link field row", paste.centerX()>field.centerX() && download.left>=paste.right && paste.centerY() in field.top..field.bottom)
             assertTrue("The download icon has a spoken label", waitForLabel("İndir").contentDescription?.toString()=="İndir")
             captureUi("hotfix-home")
             openSettingsRoot()
@@ -273,6 +273,29 @@ class ReleaseSmokeTest {
         assertEquals("nightly · $saved",app.store.lastEngineVersion)
         println("NIGHTLY RESTORED WITHOUT NETWORK UPDATE: $saved")
     }
+    @Test fun historyDeleteCanBeCancelled() {
+        val language=app.store.language
+        val sample=DownloadJob(url="https://example.org/fixture",title="Yerel test videosu",
+            state=JobState.COMPLETED,files=listOf("content://space.zenithw.fixture/sample.mp4"),
+            durationSeconds=185,totalBytes=4620000)
+        try {
+            app.store.language="tr"
+            app.store.put(sample)
+            app.startActivity(android.content.Intent(app,MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            clickLabel("İndirmeler")
+            waitForLabel("Sil")
+            captureUi("library-actions")
+            clickLabel("Sil")
+            waitForLabel(AppLanguage.context(app).getString(R.string.feature_delete_warning))
+            clickLabel(AppLanguage.context(app).getString(R.string.cancel_download))
+            assertNotNull(app.store.get(sample.id))
+        } finally {
+            app.store.removeEntry(sample.id)
+            app.store.language=language
+        }
+    }
+
     @Test fun captureHomeDownloadCard() {
         val language=app.store.language
         val directory=java.io.File(app.cacheDir,"home-card-fixture").apply { mkdirs() }
@@ -359,16 +382,21 @@ class ReleaseSmokeTest {
         }
     }
 
+    private fun openBulk() {
+        if (app.resources.configuration.screenWidthDp<840) clickLabel("Diğer")
+        clickLabel("Toplu indirme ve komutlar")
+    }
+
     @Test fun bulkWorkspace() {
         app.store.language="tr"
         app.startActivity(android.content.Intent(app,MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        clickLabel("Toplu indirme ve komutlar")
+        openBulk()
         waitForLabel("Bağlantı 1")
         clickLabel("Satır ekle")
         waitForLabel("Bağlantı 2")
         clickLabel("Ayarlar")
         waitForLabel("Uygulama dili")
-        clickLabel("Toplu indirme ve komutlar")
+        openBulk()
         waitForLabel("Bağlantı 2")
         clickLabel("Bağlantı 2 satırını sil")
         waitForLabel("Bağlantı 1")
@@ -451,7 +479,7 @@ class ReleaseSmokeTest {
             }
             clickLabel("İptal")
             if (InstrumentationRegistry.getArguments().getString("onlyDownloadSheet") == "true") return
-            clickLabel("Toplu indirme ve komutlar")
+            openBulk()
             clickLabel("Komutlar");waitForLabel("yt-dlp seçenekleri")
             captureUi("command-templates")
             clickLabel("Günlük");waitForLabel("Günlük kaynağı")

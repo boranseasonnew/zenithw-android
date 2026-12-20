@@ -45,6 +45,14 @@ class MainActivity: ComponentActivity() {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); receive(intent) }
+    override fun onStart() {
+        super.onStart()
+        (application as ZenithApplication).metadataVisibility(true)
+    }
+    override fun onStop() {
+        (application as ZenithApplication).metadataVisibility(false)
+        super.onStop()
+    }
     override fun onResume() { super.onResume(); model.refreshProfiles(); model.resumeAppearance() }
     private fun receive(intent: Intent?) {
         try {

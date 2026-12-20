@@ -50,11 +50,17 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: sdkmanager 'ndk;28.2.13676358'
       - name: Package candidate browser transport when present
         run: |
           if [ -f scripts/package_native_curl.py ]; then
             python3 scripts/package_native_curl.py
           fi
+      - name: Build WebP for FFmpeg
+        if: hashFiles('scripts/build_webp.py') != ''
+        run: |
+          sudo apt-get install -y ninja-build
+          python3 scripts/build_webp.py
       - run: ./gradlew --no-daemon assembleRelease assembleReleaseAndroidTest
       - name: Enable KVM
         run: |

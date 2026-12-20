@@ -101,9 +101,14 @@ jobs:
           gradle_file.write_text(text)
           PY
 
+      - run: sdkmanager 'ndk;28.2.13676358'
       - name: Verify and package pinned Android browser transport
         run: python3 scripts/package_native_curl.py --cache-dir .cache/native-curl
 
+      - name: Build WebP for FFmpeg
+        run: |
+          sudo apt-get install -y ninja-build
+          python3 scripts/build_webp.py
       - name: Build signed ABI APKs
         env:
           TAG_NAME: ${{ inputs.release_tag || github.ref_name }}
@@ -111,6 +116,7 @@ jobs:
           test -f "releases/${TAG_NAME#v}.md"
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleRelease
+          python3 scripts/check_apk_elf.py app/build/outputs/apk/release/*.apk
 
       - name: Run Android lint
         if: github.event_name != 'workflow_dispatch' || inputs.run_tests

@@ -11,6 +11,7 @@ from pathlib import Path
 import os
 import struct
 import tarfile
+import tempfile
 import urllib.parse
 import urllib.request
 
@@ -194,6 +195,15 @@ def atomic_write(path, content, executable=False):
 
 
 def package(manifest, abis, cache, output, assets, require_16k=False):
+    with tempfile.TemporaryDirectory() as tmp:
+        src = None
+        if "cli_commit" in manifest:
+            from relink_curl import sources
+            src = sources(Path(tmp), manifest)
+        return _package(manifest, abis, cache, output, assets, require_16k, src)
+
+
+def _package(manifest, abis, cache, output, assets, require_16k, src):
     if manifest.get("schema") != 1 or manifest.get("output_name") != "libzenithcurl.so":
         raise ValueError("Unsupported native curl manifest")
     provenance = dict(version=manifest["version"], source_commit=manifest["source_commit"],
@@ -203,11 +213,17 @@ def package(manifest, abis, cache, output, assets, require_16k=False):
             raise ValueError("Unsupported Android ABI: "+abi)
         record = manifest["abis"][abi]
         data = obtain_archive(record, cache, manifest["archive_limit_bytes"])
-        binary, licenses, info = unpack_verified(data, manifest, record, require_16k)
+        binary, licenses, info = unpack_verified(data, manifest, record, require_16k and src is None)
+        if src is not None:
+            from relink_curl import build
+            binary, info = build(src, abi, record, cache)
+            if sha256(binary) != record["linked_sha256"] or not set(info["needed"]) <= SYSTEM_LIBRARIES:
+                raise ValueError("Unexpected rebuilt native curl: "+abi+" "+sha256(binary))
+            provenance["cli_commit"] = manifest["cli_commit"]
         atomic_write(output/abi/manifest["output_name"], binary, executable=True)
         for name, content in licenses.items():
             atomic_write(assets/name, content)
-        provenance["abis"][abi] = dict(info, sha256=record["binary_sha256"], bytes=len(binary))
+        provenance["abis"][abi] = dict(info, sha256=sha256(binary), bytes=len(binary))
     atomic_write(assets/"provenance.json", (json.dumps(provenance, indent=2)+"\n").encode())
     return provenance
 

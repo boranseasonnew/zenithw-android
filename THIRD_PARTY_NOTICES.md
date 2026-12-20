@@ -16,13 +16,19 @@ is included in the APK at `assets/third_party/material-icons/LICENSE.txt`.
 
 ## Native browser transport candidate
 
-The candidate packages official Android curl-impersonate 2.3.2 executables from
+Zenith links the curl 8.23.0 CLI against the Android curl-impersonate 2.3.2 static libraries from
 [lexiforest/curl-impersonate](https://github.com/lexiforest/curl-impersonate/releases/tag/v2.3.2).
 The yt-dlp adapter is independently implemented; it does not copy Seal code.
 Exact source, archive and executable digests are recorded in
 `native-curl-manifest.json`. All ten complete upstream component notices are
 included in APK assets under `third_party/native-curl/`. See the
 [provenance, notices and compatibility limits](docs/native-curl-NOTICES.md).
+
+## WebP
+
+Zenith rebuilds libwebp v1.6.0 from [the upstream source](https://github.com/webmproject/libwebp/tree/4fa21912338357f89e4fd51cf2368325b59e9bd9).
+The five shared libraries replace the WebP components of the FFmpeg runtime.
+See `assets/third_party/libwebp/COPYING` and `PATENTS` in the APK.
 
 ## Seal
 

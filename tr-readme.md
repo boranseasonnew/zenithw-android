@@ -116,6 +116,7 @@ JDK 17, Android SDK Platform 36 ve Android Build Tools 36.0.0 gerekir.
 
 ```bash
 python3 scripts/package_native_curl.py
+python3 scripts/build_webp.py
 ./gradlew --no-daemon :app:assembleDebug
 ```
 
@@ -123,6 +124,7 @@ Windows için:
 
 ```powershell
 python scripts/package_native_curl.py
+python scripts/build_webp.py
 .\gradlew.bat --no-daemon :app:assembleDebug
 ```
 
@@ -136,7 +138,7 @@ Yerel tarayıcı aktarımı paketleme betiği, sabitlenmiş upstream yayın dosy
 - Akış kopyalamayla kesme keyframe noktalarını izler; istenen karede tam kesim yapmayabilir. Hassas kesim yeniden kodlama gerektirir ve daha uzun sürer.
 - GIF/WebP dışa aktarımları süre, boyut ve kare hızı bakımından sınırlıdır.
 - Altyazı işleme ve kodlayıcıya bağlı özellikler yalnızca uygulamayla gelen FFmpeg derlemesi gerekli yeteneği sağlıyorsa sunulur.
-- **16 KB bellek sayfası kullanan cihazlarda tam yerel uyumluluk doğrulanmamıştır.** Sabitlenmiş yerel tarayıcı çalıştırılabilir dosyası şu anda 4 KB ELF yük hizalamasına sahiptir; APK ZIP hizalaması bu sınırlamayı çözmez.
+- 3.1.4 derlemesinde APK ve iç arşivlerdeki ELF dosyalarının 16 KB hizalaması kontrol ediliyor.
 - Başarılı derleme veya otomatik test, her Android cihazının, depolama sağlayıcısının, ağın ya da kaynağın test edildiği anlamına gelmez.
 
 ## Belgeler

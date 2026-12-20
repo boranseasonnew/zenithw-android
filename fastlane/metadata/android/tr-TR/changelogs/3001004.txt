@@ -1,0 +1,1 @@
+Telefon ve tablet arayüzü yenilendi. Bağlantı analizi ön planda hazır tutuluyor. Tarayıcı ve WebP bileşenleri 16 KB sayfa boyutu için yeniden derlendi.

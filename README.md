@@ -114,10 +114,11 @@ This repository also provides translated README files in eight additional langua
 
 ## Build from source
 
-The project uses JDK 17, Android SDK Platform 36 and Android Build Tools 36.0.0.
+The project uses JDK 17, Android SDK Platform 36 and Android Build Tools 36.0.0. Set ANDROID_HOME to the SDK directory. Install Git, CMake, Ninja and Android NDK 28.2.13676358 to build libwebp v1.6.0 for the embedded FFmpeg archive.
 
 ```bash
 python3 scripts/package_native_curl.py
+python3 scripts/build_webp.py
 ./gradlew --no-daemon :app:assembleDebug
 ```
 
@@ -125,6 +126,7 @@ On Windows, use:
 
 ```powershell
 python scripts/package_native_curl.py
+python scripts/build_webp.py
 .\gradlew.bat --no-daemon :app:assembleDebug
 ```
 
@@ -138,7 +140,7 @@ The native browser-transport packaging script downloads pinned upstream release 
 - Stream-copy trimming follows keyframes and may not cut at the exact requested frame. Accurate cuts require re-encoding and take longer.
 - GIF/WebP exports are intentionally limited by duration, dimensions and frame rate.
 - Subtitle rendering and other encoder-dependent features appear only when the bundled FFmpeg build provides the required capability.
-- Full native compatibility with devices using **16 KB memory pages has not been verified**. The pinned native browser executable currently has 4 KB ELF load alignment; APK ZIP alignment does not resolve this limitation.
+- The 3.1.4 build checks 16 KB ELF alignment in the APK and nested native archives. See [native build details](docs/native-curl-NOTICES.md).
 - A successful build or automated test does not mean every Android device, storage provider, network or source has been tested.
 
 ## Documentation

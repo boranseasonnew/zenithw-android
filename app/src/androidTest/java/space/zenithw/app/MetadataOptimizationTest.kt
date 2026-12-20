@@ -10,6 +10,24 @@ class MetadataOptimizationTest {
     private val instrumentation get()=InstrumentationRegistry.getInstrumentation()
     private val app get()=instrumentation.targetContext.applicationContext as ZenithApplication
 
+    @Test fun warmWorkerAnswersARealProbeAndCanBeReleased() = runBlocking {
+        app.engine.runtimeVersion()
+        val runtime = MetadataRuntime(app)
+        try {
+            withTimeout(20_000) {
+                assertEquals("pong", runtime.execute(null).getString("event"))
+                val events = mutableListOf<String>()
+                val pong = runtime.execute(null) { events.add(it.getString("event")) }
+                assertEquals("pong", pong.getString("event"))
+                assertEquals(listOf("runtime_probe"), events)
+                runtime.close()
+                events.clear()
+                runtime.execute(null) { events.add(it.getString("event")) }
+                assertTrue("runtime_ready" in events)
+            }
+        } finally { runtime.close() }
+    }
+
     @Test fun selectingSessionKeepsTheOpenPanelAndCurrentChoices() {
         val before=app.store.showMediaPreview;val configure=app.store.configureBeforeDownload
         val selected=app.store.selectedCookieId;val remember=app.store.rememberDownloadChoices
@@ -106,6 +124,10 @@ class MetadataOptimizationTest {
                 model.dismissPreview(old)
                 assertNotNull(model.screen.value.preview)
                 assertNotEquals(old,model.screen.value.analysisId)
+                model.url("http://127.0.0.1:1/local");model.analyze()
+                val panel=model.screen.value.panelId
+                model.refreshInfo()
+                assertEquals(panel,model.screen.value.panelId)
                 model.dismissPreview()
                 assertNull(model.screen.value.preview)
             }

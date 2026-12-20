@@ -53,6 +53,7 @@ class SettingsBackup(private val context: Context,private val store: LocalStore)
         return Preview(root,profiles.length())
     }
     private fun validateOptions(json: JSONObject): DownloadOptions {
+        require(!json.has("thumbnailFormat") || json.optString("thumbnailFormat").lowercase() in setOf("jpg","png","webp","jpeg")) { "backup_thumbnail" }
         val o=DownloadOptions.from(json)
         require(o==portableOptions(o)) { "backup_sensitive" }
         require(o.mode in MediaMode.entries && o.container in setOf("mp4","mkv","webm"))

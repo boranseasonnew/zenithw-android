@@ -8,6 +8,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material.icons.outlined.*
+import space.zenithw.app.icons.*
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -92,11 +97,61 @@ private val CardShape=RoundedCornerShape(22.dp)
     LaunchedEffect(screen.message) {
         screen.message?.let { snackbar.showSnackbar(AppLanguage.message(texts,it)); model.dismissMessage() }
     }
+    val wide=LocalConfiguration.current.screenWidthDp>=840
+    val active=jobs.count { it.state in setOf(JobState.QUEUED,JobState.RUNNING,JobState.SAVING) }
+    var menu by rememberSaveable { mutableStateOf(false) }
+    val destinations=listOf(
+        Triple(0,Icons.Outlined.Home,R.string.workspace_home),
+        Triple(1,Icons.Outlined.FileDownload,R.string.downloads),
+        Triple(4,Icons.Outlined.Terminal,R.string.terminal_workspace),
+        Triple(5,Icons.Outlined.Build,R.string.feature_tools),
+        Triple(2,Icons.Outlined.Settings,R.string.settings))
+    fun select(id:Int) {
+        menu=false
+        if(screen.tab==id) return
+        if(id==1) { finishInput(); model.library(active==0 && jobs.none { it.state==JobState.PAUSED }) } else navigate(id)
+    }
+    if(menu) ModalBottomSheet(onDismissRequest={ menu=false }) {
+        destinations.filter { it.first==4 || it.first==5 }.forEach { (id,icon,label) ->
+            ListItem(headlineContent={ Text(texts.getString(label)) },leadingContent={ Icon(icon,null) },
+                modifier=Modifier.clickable { select(id) })
+        }
+        ListItem(headlineContent={ Text(texts.getString(R.string.connect_session)) },leadingContent={ Icon(Icons.Outlined.Lock,null) },
+            modifier=Modifier.clickable { menu=false;cookies=true })
+    }
     Scaffold(containerColor=Ink,snackbarHost={ SnackbarHost(snackbar) },topBar={
-        WorkspaceHeader(screen.tab,jobs.count { it.state in setOf(JobState.QUEUED,JobState.RUNNING,JobState.SAVING) },
-            { navigate(0) },{ finishInput();model.library(it) },{ navigate(2) },{ navigate(4) })
+        if(!wide && !WindowInsets.isImeVisible && screen.tab in listOf(0,1,4)) {
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start=18.dp,end=6.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Text(texts.getString(destinations.first { it.first==screen.tab }.third),
+                    Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+                if(screen.tab==0) IconButton(onClick={ finishInput();cookies=true }) {
+                    Icon(Icons.Outlined.Lock,texts.getString(R.string.connect_session),
+                        tint=if(screen.cookieId!=null) MaterialTheme.colorScheme.primary else Muted)
+                }
+                IconButton(onClick={ select(2) }) {
+                    Icon(Icons.Outlined.Settings,texts.getString(R.string.settings))
+                }
+            }
+        }
+    },bottomBar={
+        if(!wide && !WindowInsets.isImeVisible) NavigationBar(containerColor=Panel) {
+            (destinations.take(2)+Triple(-1,Icons.Outlined.MoreVert,R.string.nav_more)).forEach { (id,icon,label) ->
+                NavigationBarItem(selected=if(id<0) screen.tab==4 || screen.tab==5 else screen.tab==id,
+                    onClick={ if(id<0) { finishInput();menu=true } else select(id) },
+                    icon={ BadgedBox(badge={ if(id==1 && active>0) Badge { Text(active.toString()) } }) { Icon(icon,null) } },
+                    label={ Text(texts.getString(label),maxLines=1,overflow=TextOverflow.Ellipsis) })
+            }
+        }
     }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
+            if(wide) Column(Modifier.width(220.dp).padding(horizontal=12.dp,vertical=16.dp).verticalScroll(rememberScrollState())) {
+                ZenithBrand()
+                destinations.forEach { (id,icon,label) ->
+                    NavigationDrawerItem(label={ Text(texts.getString(label)) },icon={ Icon(icon,null) },
+                        selected=screen.tab==id,onClick={ select(id) })
+                }
+            }
             AnimatedContent(screen.tab,transitionSpec={
                 if(!screen.animations) (EnterTransition.None togetherWith ExitTransition.None).using(null)
                 else (fadeIn(tween(170))+slideInHorizontally(tween(190)) { 24 }) togetherWith fadeOut(tween(100))
@@ -110,7 +165,7 @@ private val CardShape=RoundedCornerShape(22.dp)
                         }
                     }) {
                         when(page) {
-                            0 -> HomeScreen(screen,jobs,model::prepareLink,model::inputUrl,model::analyze,{ cookies=true },model::cancel,model::retry) { job ->
+                            0 -> HomeScreen(screen,jobs,wide,{ model.url(it);model.analyze() },model::prepareLink,model::inputUrl,model::analyze,{ cookies=true },model::cancel,model::retry) { job ->
                                 runCatching { openFiles(context,job.files,false) }.onFailure { model.showMessage(texts.getString(R.string.no_opener)) }
                             }
                             1 -> LibraryScreen(model,jobs,screen.showHistory) { job,share ->
@@ -128,11 +183,11 @@ private val CardShape=RoundedCornerShape(22.dp)
     }
     if(screen.playlistEntries.isNotEmpty()) PlaylistSelectionSheet(screen.playlistEntries,model::dismissPlaylist,submitting=screen.submitting) { indices -> onQueuedDownload();model.enqueuePlaylist(indices) }
     val panelId=screen.analysisId
-    key(panelId) { screen.preview?.let { DownloadSheet(it,model.cookieHostFor(it.url, screen),
+    key(screen.panelId) { screen.preview?.let { DownloadSheet(it,model.cookieHostFor(it.url, screen),
         smartSuggestion(model.app.store,it,model.app.store.defaultOptions),model::downloadChoices,{ model.dismissPreview(panelId) },onDownload,model::loadPlaylist,submitting=screen.submitting,
         analyzing=screen.analyzing,analysisError=screen.analysisError,onRefreshInfo=model::refreshInfo,onCancelAnalysis=model::cancelAnalysis,
         inspectSlow=screen.inspectSlow,onRendered={ event -> model.analysisRendered(panelId,event) },
-        onSaveProfile={ options -> model.app.store.saveSourceProfile(it.url,options) },smartSuggested=model.app.store.smartEnabled && model.app.store.sourceProfile(it.url)!=null,lastUsed=model.app.store.defaultOptions) } }
+        onSaveProfile={ options -> if(!model.app.store.saveSourceProfile(it.url,options)) model.showMessage(texts.getString(R.string.profile_limit)) },smartSuggested=model.app.store.smartEnabled && model.app.store.sourceProfile(it.url)!=null,lastUsed=model.app.store.defaultOptions) } }
     screen.duplicate?.let { existing ->
         AlertDialog(onDismissRequest={ model.resolveDuplicate(false) },title={ Text(texts.getString(R.string.feature_duplicate)) },
             text={ Text(existing.title) },confirmButton={ Column {
@@ -157,7 +212,35 @@ private val CardShape=RoundedCornerShape(22.dp)
     }
 }
 
-@Composable private fun HomeScreen(screen: ScreenState,jobs: List<DownloadJob>,
+@Composable private fun ZenithBrand() {
+    Row(Modifier.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+        Image(androidx.compose.ui.res.painterResource(R.drawable.zenithw),null,Modifier.size(30.dp))
+        Text("Zenith",Modifier.padding(start=10.dp),style=MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable internal fun MediaTile(job: DownloadJob,modifier: Modifier,localOnly:Boolean=true,actions:@Composable RowScope.()->Unit) {
+    Box(modifier.clip(RoundedCornerShape(18.dp))) {
+        JobCover(job,Modifier.matchParentSize(),localOnly)
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha=.84f),Color.Black.copy(alpha=.22f),Color.Black.copy(alpha=.72f)))))
+        Column(Modifier.padding(14.dp)) {
+            Text(job.title,color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+            Text(SourceIdentity.platform(job.url),color=Color.White,style=MaterialTheme.typography.labelSmall,maxLines=1)
+        }
+        Row(Modifier.align(Alignment.BottomCenter).padding(8.dp),verticalAlignment=Alignment.CenterVertically) {
+            val detail=listOfNotNull(job.durationSeconds.takeIf { it>0 }?.let { mediaDuration(it.toLong()) },
+                if(job.progressKnown && job.state!=JobState.COMPLETED) "${job.progress.toInt()}%" else null,
+                job.totalBytes.takeIf { it>0 }?.let(::mediaSize)).joinToString(" · ")
+            Text(detail,Modifier.weight(1f).padding(start=6.dp),color=Color.White,style=MaterialTheme.typography.labelMedium,maxLines=1)
+            actions()
+        }
+        if(job.state==JobState.RUNNING && job.progressKnown)
+            LinearProgressIndicator(progress={ job.progress/100f },modifier=Modifier.fillMaxWidth().align(Alignment.BottomCenter))
+    }
+}
+
+@Composable private fun HomeScreen(screen: ScreenState,jobs: List<DownloadJob>,wide:Boolean,onRepeat:(String)->Unit,
     prepareLink: ()->Unit,onUrl: (String)->Unit,onAnalyze: ()->Unit,onCookies: ()->Unit,onCancel: (String)->Unit,
     onRetry: (DownloadJob)->Unit,onOpen: (DownloadJob)->Unit) {
     val texts=LocalAppContext.current
@@ -165,80 +248,72 @@ private val CardShape=RoundedCornerShape(22.dp)
     val keyboard=LocalSoftwareKeyboardController.current
     fun analyze() { keyboard?.hide();onAnalyze() }
     val current=homeDownloadJob(jobs,screen.homeJobId)
-    Column(Modifier.fillMaxSize().padding(horizontal=20.dp,vertical=12.dp)) {
-        LazyColumn(
-            modifier=Modifier.weight(1f),
-            verticalArrangement=Arrangement.spacedBy(16.dp,Alignment.Bottom),
-            contentPadding=PaddingValues(bottom=12.dp),
-        ) {
+    val recent=remember(jobs,current?.id) {
+        jobs.filter { it.state==JobState.COMPLETED && it.files.isNotEmpty() && it.id!=current?.id }
+            .sortedByDescending { it.createdAt }.take(48)
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal=16.dp,vertical=8.dp)) {
+        if(!wide && !WindowInsets.isImeVisible) {
+            Text("Zenith",Modifier.fillMaxWidth().padding(top=if(LocalConfiguration.current.screenHeightDp>=680) 68.dp else 28.dp,bottom=28.dp),
+                textAlign=androidx.compose.ui.text.style.TextAlign.Center,style=MaterialTheme.typography.displaySmall)
+        }
+        OutlinedTextField(
+            value=screen.url,onValueChange=onUrl,
+            placeholder={ Text(texts.getString(R.string.seal_video_link),color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis) },
+            modifier=Modifier.fillMaxWidth().onFocusChanged { if(it.isFocused) prepareLink() },
+            singleLine=true,shape=CircleShape,
+            leadingIcon=if(wide) ({ IconButton(onClick=onCookies) {
+                Icon(Icons.Outlined.Lock,texts.getString(R.string.connect_session))
+            } }) else null,
+            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
+            keyboardActions=KeyboardActions(onGo={ if(screen.url.isNotBlank() && !screen.playlistLoading) analyze() }),
+            colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=MaterialTheme.colorScheme.primary,unfocusedBorderColor=Hairline),
+            trailingIcon={
+                Row(Modifier.padding(end=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                    if(screen.url.isNotEmpty()) IconButton(onClick={ onUrl("") }) {
+                        Icon(Icons.Outlined.Close,texts.getString(R.string.clear_link))
+                    } else IconButton(onClick={ clipboard.getText()?.text?.takeIf(String::isNotBlank)?.let(onUrl) }) {
+                        Icon(Icons.Outlined.ContentPaste,texts.getString(R.string.paste))
+                    }
+                    FilledIconButton(onClick=::analyze,enabled=screen.url.isNotBlank() && !screen.playlistLoading,
+                        colors=IconButtonDefaults.filledIconButtonColors(disabledContainerColor=MaterialTheme.colorScheme.primaryContainer,
+                            disabledContentColor=MaterialTheme.colorScheme.onPrimaryContainer)) {
+                        Icon(Icons.Outlined.FileDownload,texts.getString(R.string.download))
+                    }
+                }
+            })
+        if(recent.isNotEmpty() || current!=null)
+            Text(texts.getString(R.string.recent_downloads),Modifier.padding(top=22.dp),style=MaterialTheme.typography.titleMedium)
+        LazyVerticalGrid(if(wide) GridCells.Adaptive(264.dp) else GridCells.Fixed(1),Modifier.weight(1f).fillMaxWidth(),
+            contentPadding=PaddingValues(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)) {
             current?.let { job ->
-                item(key=job.id) {
+                item(key=job.id,span={ GridItemSpan(maxLineSpan) }) {
                     HomeDownloadCard(job,{ onCancel(job.id) },{ onRetry(job) },{ onOpen(job) })
                 }
             }
-        }
-        OutlinedTextField(
-            value=screen.url,
-            onValueChange=onUrl,
-            placeholder={ Text("https://…",color=Muted) },
-            label={ Text(texts.getString(R.string.seal_video_link)) },
-            modifier=Modifier.fillMaxWidth().onFocusChanged { if(it.isFocused) prepareLink() },
-            singleLine=true,
-            shape=RoundedCornerShape(20.dp),
-            leadingIcon={ Icon(Icons.Outlined.Link,null,tint=Muted) },
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
-            keyboardActions=KeyboardActions(onGo={ if(screen.url.isNotBlank() && !screen.playlistLoading) analyze() }),
-            colors=OutlinedTextFieldDefaults.colors(
-                focusedContainerColor=Panel,
-                unfocusedContainerColor=Panel,
-                focusedBorderColor=MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor=Hairline,
-            ),
-            trailingIcon={
-                if(screen.url.isNotEmpty()) {
-                    IconButton(onClick={ onUrl("") }) {
-                        Icon(Icons.Outlined.Close,texts.getString(R.string.clear_link))
+            items(recent,key={ it.id }) { job ->
+                if(!wide) Surface(onClick={ onOpen(job) },shape=RoundedCornerShape(18.dp),color=Panel) {
+                    Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                        JobCover(job,Modifier.width(84.dp).height(60.dp).clip(RoundedCornerShape(10.dp)),localOnly=true)
+                        Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
+                            Text(job.title,maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.titleSmall)
+                            Text(listOfNotNull(texts.getString(jobStateResource(job.state)),
+                                job.totalBytes.takeIf { it>0 }?.let(::mediaSize)).joinToString(" · "),
+                                style=MaterialTheme.typography.bodySmall,color=Success,maxLines=1)
+                        }
+                        IconButton(onClick={ onRepeat(job.url) }) {
+                            Icon(Icons.Outlined.FileDownload,texts.getString(R.string.download),tint=Muted)
+                        }
+                    }
+                } else MediaTile(job,Modifier.fillMaxWidth().aspectRatio(1.92f).clickable { onOpen(job) }) {
+                    FilledTonalIconButton(onClick={ onOpen(job) },shape=RoundedCornerShape(16.dp)) {
+                        Icon(if(job.options.mode==MediaMode.AUDIO) Icons.Outlined.MusicNote else Icons.Outlined.Movie,texts.getString(R.string.open))
+                    }
+                    FilledTonalIconButton(onClick={ onRepeat(job.url) },shape=RoundedCornerShape(16.dp)) {
+                        Icon(Icons.Outlined.FileDownload,texts.getString(R.string.download))
                     }
                 }
-            },
-        )
-        Row(
-            modifier=Modifier.fillMaxWidth().padding(top=12.dp),
-            horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End),
-            verticalAlignment=Alignment.CenterVertically,
-        ) {
-            IconButton(onClick=onCookies,modifier=Modifier.size(48.dp)) {
-                Icon(
-                    Icons.Outlined.Lock,
-                    texts.getString(R.string.connect_session),
-                    tint=if(screen.cookieId!=null) Silver else Muted,
-                )
-            }
-            OutlinedButton(
-                onClick={ clipboard.getText()?.text?.takeIf(String::isNotBlank)?.let(onUrl) },
-                modifier=Modifier.weight(1f,fill=false).heightIn(min=48.dp),
-                shape=RoundedCornerShape(14.dp),
-                border=BorderStroke(1.dp,Hairline),
-                colors=ButtonDefaults.outlinedButtonColors(containerColor=PanelRaised,contentColor=Silver),
-                contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),
-            ) {
-                Icon(Icons.Outlined.ContentPaste,null,Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(texts.getString(R.string.paste),maxLines=1,overflow=TextOverflow.Ellipsis)
-            }
-            FilledIconButton(
-                onClick=::analyze,
-                enabled=screen.url.isNotBlank() && !screen.playlistLoading,
-                modifier=Modifier.size(48.dp),
-                shape=RoundedCornerShape(14.dp),
-                colors=IconButtonDefaults.filledIconButtonColors(
-                    containerColor=MaterialTheme.colorScheme.primary,
-                    contentColor=MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor=Panel,
-                    disabledContentColor=Muted.copy(alpha=.65f),
-                ),
-            ) {
-                Icon(Icons.Outlined.FileDownload,texts.getString(R.string.download),Modifier.size(24.dp))
             }
         }
     }

@@ -96,11 +96,12 @@ class LocalStore(context: Context) {
     fun sourceProfile(url: String): DownloadOptions?=runCatching {
         preferences.getString("profile:"+SourceIdentity.platform(url),null)?.let { DownloadOptions.from(JSONObject(it)) }
     }.getOrNull()
-    fun saveSourceProfile(url: String,options: DownloadOptions) {
+    @Synchronized fun saveSourceProfile(url: String,options: DownloadOptions): Boolean {
         val clean=portableOptions(options)
         val hosts=preferences.all.keys.filter { it.startsWith("profile:") }
-        require(hosts.size<100 || "profile:"+SourceIdentity.platform(url) in hosts)
+        if(hosts.size>=100 && "profile:"+SourceIdentity.platform(url) !in hosts) return false
         preferences.edit().putString("profile:"+SourceIdentity.platform(url),clean.json().toString()).apply()
+        return true
     }
     @Synchronized fun removeEntry(id: String) {
         val next=mutableJobs.value.filterNot { it.id==id }
@@ -152,10 +153,22 @@ class LocalStore(context: Context) {
         }
         mutableJobs.value=list
     }
-    private fun persistJobs(jobs: List<DownloadJob>,synchronous: Boolean) {
+    @Synchronized internal fun recordPublishedFiles(id: String, files: List<String>): Boolean {
+        val jobs=mutableJobs.value
+        val index=jobs.indexOfFirst { it.id==id && it.state==JobState.SAVING }
+        if(index<0) return false
+        val next=jobs.toMutableList()
+        next[index]=jobs[index].copy(files=files.toList())
+        if(!persistJobs(next,true)) return false
+        mutableJobs.value=next
+        return true
+    }
+    private fun persistJobs(jobs: List<DownloadJob>,synchronous: Boolean): Boolean {
         val durableJobs=if(keepHistory)jobs else jobs.filter { it.state in setOf(JobState.QUEUED,JobState.RUNNING,JobState.SAVING,JobState.PAUSED) }
         val edit=preferences.edit().putString("jobs",JSONArray(durableJobs.map { it.json() }).toString())
-        if(synchronous) edit.commit() else edit.apply()
+        if(synchronous) return edit.commit()
+        edit.apply()
+        return true
     }
     @Synchronized fun change(id: String, edit: (DownloadJob)->DownloadJob) {
         mutableJobs.value.find { it.id==id }?.let { put(edit(it)) }

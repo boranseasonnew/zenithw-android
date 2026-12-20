@@ -1,0 +1,5 @@
+<resources>
+    <string name="recent_downloads">Последние загрузки</string>
+    <string name="nav_more">Ещё</string>
+    <string name="profile_limit">Можно сохранить до 100 профилей сайтов.</string>
+</resources>

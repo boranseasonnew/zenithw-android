@@ -125,7 +125,7 @@ data class DownloadOptions(
             unmeteredOnly=o.optBoolean("unmeteredOnly"), wifiOnly=o.optBoolean("wifiOnly"), scheduledAt=o.optLong("scheduledAt"),
             embedMetadata=o.optBoolean("embedMetadata",true), embedChapters=o.optBoolean("embedChapters",true),
             embedUploader=o.optBoolean("embedUploader",true), embedThumbnail=o.optBoolean("embedThumbnail"),
-            downloadThumbnail=o.optBoolean("downloadThumbnail"), thumbnailFormat=o.optString("thumbnailFormat","jpg"),
+            downloadThumbnail=o.optBoolean("downloadThumbnail"), thumbnailFormat=o.optString("thumbnailFormat","jpg").lowercase().takeIf { it in setOf("jpg","png","webp") } ?: "jpg",
             sponsorBlock=o.optBoolean("sponsorBlock"), sponsorCategories=o.optString("sponsorCategories","sponsor,selfpromo"),
             useAria2=o.optBoolean("useAria2"), ariaConnections=o.optInt("ariaConnections",4).coerceIn(1,16),
             fragments=o.optInt("fragments",4).coerceIn(1,16), retries=o.optInt("retries",3).coerceIn(0,10),

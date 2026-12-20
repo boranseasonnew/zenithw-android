@@ -1,0 +1,5 @@
+<resources>
+    <string name="recent_downloads">Son indirmeler</string>
+    <string name="nav_more">Diğer</string>
+    <string name="profile_limit">En fazla 100 site profili kaydedebilirsin.</string>
+</resources>

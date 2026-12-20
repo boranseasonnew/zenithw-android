@@ -32,10 +32,16 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: sdkmanager 'ndk;28.2.13676358'
       - run: python3 scripts/package_native_curl.py --cache-dir .cache/native-curl
+      - name: Build WebP for FFmpeg
+        run: |
+          sudo apt-get install -y ninja-build
+          python3 scripts/build_webp.py
       - run: |
           chmod +x gradlew
           ./gradlew --no-daemon -PtestBuildType=debug assembleDebug assembleDebugAndroidTest lintDebug
+          python3 scripts/check_apk_elf.py app/build/outputs/apk/debug/*.apk
           python3 tests/run_jvm_checks.py "$HOME/.gradle"
           python3 -m unittest discover -s tests -p 'test_*.py' -v
       - run: |

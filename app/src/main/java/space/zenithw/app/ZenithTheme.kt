@@ -26,10 +26,11 @@ val Muted: Color @Composable get()=MaterialTheme.colorScheme.onSurfaceVariant
 val Success: Color @Composable get()=MaterialTheme.colorScheme.tertiary
 
 private val darkPalette=darkColorScheme(
-    primary=Color(0xFFCDB2FF),onPrimary=Color(0xFF1B1226),secondary=Color(0xFFFFF3DE),onSecondary=Color(0xFF17161B),
-    background=Color(0xFF17161B),onBackground=Color(0xFFFFF3DE),surface=Color(0xFF242128),onSurface=Color(0xFFFFF3DE),
-    surfaceVariant=Color(0xFF302C35),onSurfaceVariant=Color(0xFFC5BFC7),outline=Color(0xFF514956),
-    tertiary=Color(0xFFB3D1BD),error=Color(0xFFE7ACA9))
+    primary=Color(0xFFBDA6FF),onPrimary=Color(0xFF230F53),secondary=Color(0xFFE9E7EE),onSecondary=Color(0xFF0D0D16),
+    background=Color(0xFF0D0D16),onBackground=Color(0xFFE9E7EE),surface=Color(0xFF1C1C31),onSurface=Color(0xFFE9E7EE),
+    surfaceVariant=Color(0xFF28283E),onSurfaceVariant=Color(0xFFC5BFC7),outline=Color(0xFF494952),
+    primaryContainer=Color(0xFF5942C9),onPrimaryContainer=Color.White,secondaryContainer=Color(0xFF39335B),onSecondaryContainer=Color(0xFFE6DDFF),
+    tertiary=Color(0xFF85DBC1),error=Color(0xFFE7ACA9))
 private val lightPalette=lightColorScheme(
     primary=Color(0xFF644199),onPrimary=Color.White,secondary=Color(0xFF58446C),onSecondary=Color.White,
     background=Color(0xFFFAF7FF),onBackground=Color(0xFF241D2D),surface=Color.White,onSurface=Color(0xFF241D2D),

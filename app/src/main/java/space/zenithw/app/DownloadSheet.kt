@@ -749,10 +749,24 @@ private fun DownloadSheetActions(
         text={
             LazyColumn(Modifier.fillMaxWidth().heightIn(max=420.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 item { FormatChoice(texts.getString(R.string.automatic),selected.isBlank(),{ onSelect("") }) }
-                items(formats.size,key={ formats[it].id }) { index ->
+                items(formats.size,key={ index -> "format-$index-${formats[index].id}" }) { index ->
                     val format=formats[index]
                     val value=if(mode==MediaMode.VIDEO && !format.hasAudio) format.id+"+bestaudio/best" else format.id
-                    FormatChoice(format.label,selected==value,{ onSelect(value) })
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(if(selected==value) PanelRaised else Panel)
+                        .selectable(selected==value,role=Role.RadioButton,onClick={ onSelect(value) })
+                        .padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=RoundedCornerShape(10.dp)) {
+                            Text(format.extension.uppercase(),Modifier.padding(8.dp),style=MaterialTheme.typography.labelMedium)
+                        }
+                        Column(Modifier.weight(1f).padding(horizontal=8.dp)) {
+                            Text(format.label,style=MaterialTheme.typography.bodyMedium)
+                            Text(listOf(format.videoCodec,format.audioCodec).filter { it.isNotBlank() && it!="none" }
+                                .plus(if(format.sizeBytes>0) mediaSize(format.sizeBytes) else "").filter(String::isNotBlank).joinToString(" · "),
+                                color=Muted,style=MaterialTheme.typography.labelSmall)
+                        }
+                        Text(format.id,style=MaterialTheme.typography.labelSmall,color=Muted)
+                    }
                 }
             }
         },confirmButton={ TextButton(onClick=onDismiss) { Text(texts.getString(R.string.close_window)) } })

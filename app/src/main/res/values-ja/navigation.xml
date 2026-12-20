@@ -1,0 +1,5 @@
+<resources>
+    <string name="recent_downloads">最近のダウンロード</string>
+    <string name="nav_more">その他</string>
+    <string name="profile_limit">You can save up to 100 site profiles.</string>
+</resources>

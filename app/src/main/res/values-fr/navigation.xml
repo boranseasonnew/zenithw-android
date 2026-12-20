@@ -1,0 +1,5 @@
+<resources>
+    <string name="recent_downloads">Téléchargements récents</string>
+    <string name="nav_more">Plus</string>
+    <string name="profile_limit">Limite de 100 profils de site atteinte.</string>
+</resources>

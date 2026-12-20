@@ -2,20 +2,20 @@
 package space.zenithw.app
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,40 +28,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import space.zenithw.app.icons.FileDownload
+import space.zenithw.app.icons.DeleteOutline
+import space.zenithw.app.icons.Movie
+import space.zenithw.app.icons.MusicNote
 import space.zenithw.app.icons.FolderOpen
 import space.zenithw.app.icons.PlaylistPlay
-import space.zenithw.app.icons.Terminal
-
-@Composable
-fun WorkspaceHeader(page: Int,active: Int,onHome: ()->Unit,onLibrary: (Boolean)->Unit,
-    onSettings: ()->Unit,onBulk: ()->Unit) {
-    val texts=LocalAppContext.current
-    Surface(color=Ink) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-            if(page!=0) IconButton(onClick=onHome) { Icon(Icons.Outlined.ArrowBack,texts.getString(R.string.workspace_home)) }
-            if(page==0) {
-                androidx.compose.foundation.Image(
-                    androidx.compose.ui.res.painterResource(R.drawable.zenithw),null,Modifier.size(34.dp))
-                Text("Zenith",color=MaterialTheme.colorScheme.primary,style=MaterialTheme.typography.titleLarge,maxLines=1,
-                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier=Modifier.weight(1f).padding(start=8.dp))
-            } else Spacer(Modifier.weight(1f))
-            IconButton(onClick={ onLibrary(false) }) {
-                BadgedBox(badge={ if(active>0) Badge(containerColor=MaterialTheme.colorScheme.primary,contentColor=MaterialTheme.colorScheme.onPrimary) { Text(active.toString()) } }) {
-                    Icon(Icons.Outlined.FolderOpen,texts.getString(R.string.workspace_library))
-                }
-            }
-            IconButton(onClick=onBulk) {
-                Icon(Icons.Outlined.Terminal,texts.getString(R.string.terminal_workspace),tint=if(page==4) MaterialTheme.colorScheme.primary else Muted)
-            }
-            IconButton(onClick=onSettings) { Icon(Icons.Outlined.Settings,texts.getString(R.string.settings),tint=if(page==2) MaterialTheme.colorScheme.primary else Muted) }
-        }
-    }
-}
 
 @Composable
 fun BulkDownloadScreen(screen: ScreenState,onLink: (String,String)->Unit,onAdd: ()->Unit,onRemove: (String)->Unit,
-    onMode: (MediaMode)->Unit,onPlaylistUrl: (String)->Unit,onPlaylist: ()->Unit,onSubmit: ()->Unit) {
+    onImport: ()->Unit,onMode: (MediaMode)->Unit,onPlaylistUrl: (String)->Unit,onPlaylist: ()->Unit,onSubmit: ()->Unit) {
     val texts=LocalAppContext.current
     val keyboard=LocalSoftwareKeyboardController.current
     val listState=rememberLazyListState()
@@ -79,25 +54,46 @@ fun BulkDownloadScreen(screen: ScreenState,onLink: (String,String)->Unit,onAdd: 
         }
     }
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(24.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            item { Text(texts.getString(R.string.bulk_title),style=MaterialTheme.typography.headlineMedium) }
+        LazyColumn(Modifier.weight(1f),state=listState,contentPadding=PaddingValues(horizontal=18.dp,vertical=14.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             item {
-                Choices(listOf("VIDEO" to texts.getString(R.string.video),"AUDIO" to texts.getString(R.string.audio)),screen.bulkMode.name) { onMode(MediaMode.valueOf(it)) }
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(texts.getString(R.string.bulk_title),Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
+                    OutlinedButton(onClick=onImport,shape=RoundedCornerShape(14.dp),contentPadding=PaddingValues(horizontal=12.dp)) {
+                        Icon(Icons.Outlined.FolderOpen,texts.getString(R.string.feature_import_txt),Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("TXT")
+                    }
+                }
             }
-            items(screen.bulkLinks,key={ it.id }) { row ->
-                val index=screen.bulkLinks.indexOf(row)+1
+            item {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf(MediaMode.VIDEO,MediaMode.AUDIO).forEach { mode ->
+                        val video=mode==MediaMode.VIDEO
+                        val chosen=mode==screen.bulkMode
+                        FilterChip(selected=chosen,onClick={ onMode(mode) },
+                            modifier=Modifier.weight(1f).heightIn(min=50.dp),shape=RoundedCornerShape(16.dp),
+                            colors=FilterChipDefaults.filterChipColors(selectedContainerColor=MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor=MaterialTheme.colorScheme.onPrimaryContainer,containerColor=Panel),
+                            label={ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                                Icon(if(chosen) Icons.Outlined.Check else if(video) Icons.Outlined.Movie else Icons.Outlined.MusicNote,null,Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(texts.getString(if(video) R.string.video else R.string.audio))
+                            } })
+                    }
+                }
+            }
+            itemsIndexed(screen.bulkLinks,key={ _,row -> row.id }) { position,row ->
+                val index=position+1
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     OutlinedTextField(row.url,{ onLink(row.id,it) },label={ Text(texts.getString(R.string.bulk_link_number,index)) },
                         placeholder={ Text("https://…") },singleLine=true,modifier=Modifier.weight(1f),shape=RoundedCornerShape(16.dp),
                         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Done),
                         keyboardActions=KeyboardActions(onDone={ keyboard?.hide() }))
-                    IconButton(onClick={ onRemove(row.id) },enabled=screen.bulkLinks.size>1 || row.url.isNotEmpty()) {
-                        Icon(Icons.Outlined.Close,texts.getString(R.string.bulk_remove_link,index),tint=Muted)
-                    }
+                    RemoveLinkButton(index,screen.bulkLinks.size>1 || row.url.isNotEmpty()) { onRemove(row.id) }
                 }
             }
             item {
-                OutlinedButton(onClick=onAdd,enabled=screen.bulkLinks.size<50,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),shape=RoundedCornerShape(16.dp)) {
+                FilledTonalButton(onClick=onAdd,enabled=screen.bulkLinks.size<50,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),shape=RoundedCornerShape(16.dp)) {
                     Icon(Icons.Outlined.Add,null);Spacer(Modifier.width(8.dp));Text(texts.getString(R.string.bulk_add_row))
                 }
             }
@@ -117,8 +113,8 @@ fun BulkDownloadScreen(screen: ScreenState,onLink: (String,String)->Unit,onAdd: 
         }
         HorizontalDivider(color=Hairline)
         Button(onClick={ keyboard?.hide();onSubmit() },enabled=screen.bulkLinks.any { it.url.isNotBlank() } && !screen.submitting,
-            modifier=Modifier.fillMaxWidth().padding(horizontal=24.dp,vertical=14.dp).heightIn(min=54.dp),shape=RoundedCornerShape(17.dp)) {
-            if(screen.submitting) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Ink)
+            modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp).heightIn(min=54.dp),shape=RoundedCornerShape(17.dp)) {
+            if(screen.submitting) CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=LocalContentColor.current)
             else Icon(Icons.Outlined.FileDownload,null)
             Spacer(Modifier.width(9.dp));Text(texts.getString(R.string.bulk_submit))
         }
@@ -139,15 +135,17 @@ fun PlaylistSelectionSheet(entries: List<PlaylistEntry>,onDismiss: ()->Unit,subm
             }
             Text(texts.getString(R.string.playlist_limit),Modifier.padding(horizontal=24.dp),color=Muted,style=MaterialTheme.typography.bodySmall)
             Row(Modifier.padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick={ selected=entries.map { it.index } }) { Text(texts.getString(R.string.playlist_all)) }
-                TextButton(onClick={ selected=emptyList() }) { Text(texts.getString(R.string.playlist_none)) }
+                TextButton(enabled=!submitting,onClick={ selected=entries.map { it.index } }) { Text(texts.getString(R.string.playlist_all)) }
+                TextButton(enabled=!submitting,onClick={ selected=emptyList() }) { Text(texts.getString(R.string.playlist_none)) }
             }
             LazyColumn(Modifier.weight(1f,fill=false),contentPadding=PaddingValues(horizontal=20.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                items(entries) { entry ->
+                items(entries,key={ it.index }) { entry ->
                     val checked=entry.index in selected
                     Surface(color=if(checked) PanelRaised else Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,if(checked) Hairline else Panel)) {
-                        Row(Modifier.fillMaxWidth().clickable { selected=if(checked) selected-entry.index else selected+entry.index }.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Checkbox(checked,onCheckedChange={ value -> selected=if(value) selected+entry.index else selected-entry.index })
+                        Row(Modifier.fillMaxWidth().toggleable(value=checked,enabled=!submitting,role=Role.Checkbox) { value ->
+                            selected=if(value) selected+entry.index else selected-entry.index
+                        }.heightIn(min=56.dp).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Checkbox(checked,onCheckedChange=null,enabled=!submitting,modifier=Modifier.padding(end=12.dp))
                             Text("${entry.index}",color=Muted,style=MaterialTheme.typography.labelSmall,modifier=Modifier.padding(end=10.dp))
                             Text(entry.title,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
                         }
@@ -160,5 +158,15 @@ fun PlaylistSelectionSheet(entries: List<PlaylistEntry>,onDismiss: ()->Unit,subm
                 Icon(Icons.Outlined.FileDownload,null);Spacer(Modifier.width(9.dp));Text(texts.getString(R.string.playlist_download))
             }
         }
+    }
+}
+
+@Composable internal fun RemoveLinkButton(index:Int,enabled:Boolean,onClick:()->Unit) {
+    val error=MaterialTheme.colorScheme.error
+    FilledIconButton(onClick=onClick,enabled=enabled,modifier=Modifier.padding(start=8.dp,top=6.dp).size(48.dp),
+        shape=RoundedCornerShape(15.dp),colors=IconButtonDefaults.filledIconButtonColors(
+            containerColor=error.copy(alpha=.16f),contentColor=error,
+            disabledContainerColor=PanelRaised,disabledContentColor=Muted)) {
+        Icon(Icons.Outlined.DeleteOutline,LocalAppContext.current.getString(R.string.bulk_remove_link,index))
     }
 }

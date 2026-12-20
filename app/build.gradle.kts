@@ -12,9 +12,10 @@ android {
         applicationId = "space.zenithw.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3001003
-        versionName = "3.1.3"
+        versionCode = 3001004
+        versionName = "3.1.4"
         buildConfigField("boolean", "F_DROID", fdroidBuild.toString())
+        providers.gradleProperty("previewTestId").orNull?.let { testApplicationId = it }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
@@ -79,7 +80,23 @@ val verifyBrowserTransport=tasks.register("verifyBrowserTransport") {
     }
 }
 tasks.named("preBuild") { dependsOn(verifyBrowserTransport) }
+// The upstream AAR embeds 4 KiB WebP libraries inside libffmpeg.zip.so.
+// Its common dependencies are also supplied by the library and aria2c modules.
+val upstreamFfmpeg = configurations.create("upstreamFfmpeg") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val packageFfmpeg = tasks.register<Exec>("packageFfmpeg") {
+    val script = rootProject.file("scripts/package_ffmpeg.py")
+    val output = layout.buildDirectory.file("generated/ffmpeg/ffmpeg-0.18.1.aar")
+    inputs.files(upstreamFfmpeg, script, rootProject.file("scripts/build_webp.py"),
+        rootProject.fileTree(".cache/webp"))
+    outputs.file(output)
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    doFirst { commandLine(python, script, upstreamFfmpeg.singleFile, output.get().asFile) }
+}
 dependencies {
+    add(upstreamFfmpeg.name, "io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1@aar")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core:1.6.1")
@@ -96,7 +113,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    implementation(files(packageFfmpeg))
     implementation("io.github.junkfood02.youtubedl-android:aria2c:0.18.1")
 }
 

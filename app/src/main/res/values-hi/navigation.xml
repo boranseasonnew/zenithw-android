@@ -1,0 +1,5 @@
+<resources>
+    <string name="recent_downloads">हाल के डाउनलोड</string>
+    <string name="nav_more">अन्य</string>
+    <string name="profile_limit">You can save up to 100 site profiles.</string>
+</resources>

@@ -60,6 +60,7 @@ Cần JDK 17, Android SDK Platform 36 và Build Tools 36.0.0.
 
 ```bash
 python3 scripts/package_native_curl.py
+python3 scripts/build_webp.py
 ./gradlew --no-daemon :app:assembleDebug
 ```
 

@@ -106,10 +106,10 @@ private val categories=listOf(
             if(category==null) {
                 items(categories,key={ it.key }) { group ->
                     Surface(onClick={ when(group.key) { "cookies" -> { dismissInput();onCookies() }; "tools" -> { dismissInput();onTools() }; else -> navigate(group.key) } },
-                        shape=RoundedCornerShape(16.dp),color=Panel,border=BorderStroke(1.dp,Hairline.copy(alpha=.65f))) {
+                        color=Ink) {
                         Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Surface(shape=RoundedCornerShape(12.dp),color=PanelRaised) {
-                                Icon(group.icon,null,tint=Silver,modifier=Modifier.padding(10.dp).size(20.dp))
+                            Surface(color=Ink) {
+                                Icon(group.icon,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(10.dp).size(20.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {

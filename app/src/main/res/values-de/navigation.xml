@@ -1,0 +1,5 @@
+<resources>
+    <string name="recent_downloads">Letzte Downloads</string>
+    <string name="nav_more">Mehr</string>
+    <string name="profile_limit">Maximal 100 Websiteprofile möglich.</string>
+</resources>

@@ -28,7 +28,7 @@ data class ScreenState(val tab: Int=0,val url: String="",val analyzing: Boolean=
     val rememberDownloadChoices: Boolean=true,val showMediaPreview: Boolean=true,val keepHistory: Boolean=true,
     val updateIntervalHours: Int=24,val outputDirectory: String="",val separateMediaFolders: Boolean=false,
     val fromShare: Boolean=false,val duplicate: DownloadJob?=null, val importPreview: IncomingLinks.Import?=null,
-    val homeJobId: String?=null,val analysisState: AnalysisState=AnalysisState.Idle,val analysisId: String="")
+    val homeJobId: String?=null,val analysisState: AnalysisState=AnalysisState.Idle,val analysisId: String="",val panelId: String="")
 class ZenithViewModel(application: Application): AndroidViewModel(application) {
     val app=application as ZenithApplication
     private val mutableScreen=MutableStateFlow(ScreenState(profiles=app.vault.profiles(),
@@ -77,11 +77,10 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
     fun resumeAppearance() {
         val enabled=app.store.animations
         edit { it.copy(animations=enabled) }
-        if(screen.value.tab==0) prepareLink()
     }
 
     fun prepareLink() {
-        if(!screen.value.analyzing) app.applicationScope.launch { app.engine.prepareMetadataRuntime() }
+        if(!screen.value.analyzing) app.requestMetadataWarmup()
     }
 
     fun inputUrl(value: String) {
@@ -244,7 +243,7 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
         val trace=AnalysisTrace(app.store);analysisTrace=trace
         edit { it.copy(url=url,preview=MediaPreview(url,url,isPlaylist=PreviewPolicy.isCollection(url),
             metadataReady=false),analyzing=false,analysisError=null,message=null,playlistLoading=false,playlistEntries=emptyList(),
-            analysisState=AnalysisState.Preparing,analysisId=trace.id) }
+            analysisState=AnalysisState.Preparing,analysisId=trace.id,panelId=trace.id) }
         trace.mark("panel_state")
         app.store.log("INSPECT configuration opened before metadata")
         if(if(state.fromShare) app.store.oneTapShare else !state.configureBeforeDownload) { enqueue(state.defaults);return }
@@ -406,16 +405,27 @@ class ZenithViewModel(application: Application): AndroidViewModel(application) {
         val expectedTab=mutableScreen.value.tab
         val submittedLinks=mutableScreen.value.bulkLinks
         val active=setOf(JobState.QUEUED,JobState.RUNNING,JobState.SAVING)
-        if(!allowDuplicate) {
-            val match=candidates.firstNotNullOfOrNull { candidate -> app.store.jobs.value.firstOrNull {
-                it.state==JobState.COMPLETED && it.files.isNotEmpty() && duplicateKey(it)==duplicateKey(candidate)
-            } }
-            if(match!=null) { duplicateCandidates=candidates;edit { it.copy(duplicate=match) };return }
-        }
         edit { it.copy(submitting=true) }
         fun key(job: DownloadJob)=duplicateKey(job)+"|"+job.options.cookieId.orEmpty()
         viewModelScope.launch {
             try {
+                if(!allowDuplicate) {
+                    // Hash each completed item once, off the UI thread. Preserve candidate order.
+                    val match=withContext(Dispatchers.Default) {
+                        val completed=app.store.jobs.value.filter { it.state==JobState.COMPLETED && it.files.isNotEmpty() }
+                        if(completed.isEmpty()) null else {
+                            val lookup=completed.asReversed().associateBy(::duplicateKey)
+                            candidates.firstNotNullOfOrNull { lookup[duplicateKey(it)] }
+                        }
+                    }
+                    if(match!=null) {
+                        if(expectedGeneration==generation && mutableScreen.value.url==expectedUrl && mutableScreen.value.tab==expectedTab) {
+                            duplicateCandidates=candidates
+                            edit { it.copy(duplicate=match) }
+                        } else showMessage(text(R.string.bulk_duplicates))
+                        return@launch
+                    }
+                }
                 val added=withContext(Dispatchers.IO) {
                     enqueueGate.withLock {
                         val current = app.store.jobs.value

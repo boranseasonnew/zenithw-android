@@ -38,7 +38,8 @@ data class EngineStatus(val ready: Boolean=false, val updating: Boolean=false,
 private const val FINAL_OUTPUT_PREFIX = "ZENITHW_FINAL_OUTPUT\t"
 private const val MERGE_INPUT_PREFIX = "ZENITHW_MERGE_INPUTS\t"
 
-class DownloadEngine(private val context: Context, private val store: LocalStore, private val vault: CookieVault, private val updateHttp: EngineHttp=EngineHttp()) {
+class DownloadEngine(private val context: Context, private val store: LocalStore, private val vault: CookieVault,
+    private val updateHttp: EngineHttp=EngineHttp(), private val requestWarmup: () -> Unit = {}) {
     private val gate=Mutex()
     private val updateGate=Mutex()
     private val inspectionGate=Mutex()
@@ -158,7 +159,7 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
     internal fun isInspectionInFlight(owner: Job): Boolean =
         activeInspections.values.any { it.owner === owner }
 
-    private suspend fun cachedDownloadSnapshot(job: DownloadJob, trace: AnalysisTrace): Snapshot? {
+    private suspend fun cachedDownloadSnapshot(job: DownloadJob, trace: AnalysisTrace, preparationStarted: Long): Snapshot? {
         val skip = when {
             job.options.customArguments.isNotBlank() -> Miss.CUSTOM_COMMAND
             job.options.playlist -> Miss.PLAYLIST
@@ -175,7 +176,8 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
             activeInspections[key]?.let { pending ->
                 val started = SystemClock.elapsedRealtime()
                 trace.mark("metadata_wait_start")
-                val remaining = InspectionPolicy.downloadPreviewWaitMillis(pending.deadline, started)
+                // The preview already runs independently while FFmpeg and the session initialize.
+                val remaining = InspectionPolicy.downloadPreviewWaitMillis(pending.deadline, started, preparationStarted)
                 val completed = pending.finished.isCompleted ||
                     withTimeoutOrNull(remaining) {
                         pending.finished.await()
@@ -299,6 +301,7 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                 require(downloadedVersion==tag) { "UPDATE_VERSION: expected=$tag actual=$downloadedVersion" }
                 require(tag >= BundledEngine.VERSION) { "UPDATE_VERSION: $tag is older than bundled ${BundledEngine.VERSION}" }
                 metadataRuntime.close()
+                requestWarmup()
                 synchronized(previews) {
                     previews.keys.forEach { rememberInvalidation(it.request, Miss.ENGINE_CHANGED) }
                     previews.clear()
@@ -342,19 +345,32 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
         applyNetwork(this,options,cookieId)
         vault.temporaryFile(cookieId,directory)?.let { addOption("--cookies",it.absolutePath) }
     }
-    suspend fun prepareMetadataRuntime() {
-        if (inspectionGate.isLocked || !metadataWarming.compareAndSet(false, true)) return
+    internal suspend fun releaseMetadataRuntime(shouldRelease: () -> Boolean) {
+        inspectionGate.withLock {
+            if (shouldRelease()) metadataRuntime.close()
+        }
+    }
+
+    suspend fun prepareMetadataRuntime(shouldWarm: () -> Boolean = { true }) {
+        if (!metadataWarming.compareAndSet(false, true)) return
         try {
-            withTimeoutOrNull(10_000) {
-                withEngine {
-                    val trace = AnalysisTrace(store)
-                    metadataRuntime.execute(null) { event -> metadataRuntimeEvent(event, trace) }
-                }
+            inspectionGate.withLock {
+                // Visibility can change while an extraction owns the gate.
+                if (!shouldWarm()) return@withLock
+                // A first import on slower phones can exceed 10 s. Give it the normal
+                // inspection budget so a queued request can reuse the interpreter.
+                withTimeoutOrNull(InspectionPolicy.totalTimeoutMillis(slow = false)) {
+                    withEngine {
+                        if (!shouldWarm()) return@withEngine
+                        val trace = AnalysisTrace(store)
+                        metadataRuntime.execute(null) { event -> metadataRuntimeEvent(event, trace) }
+                    }
+                } ?: store.log("ENGINE metadata_warmup_timeout")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            // The next foreground inspection can start its own runtime.
+        } catch (failure: Exception) {
+            store.log("ENGINE metadata_warmup_failed kind=${failure.javaClass.simpleName}")
         } finally {
             metadataWarming.set(false)
         }
@@ -390,8 +406,12 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                 withContext(Dispatchers.IO) { inspectPreview(request, options, slow, onUpdate, trace, owner, deadline) }
             }
         } catch (timeout: TimeoutCancellationException) {
+            requestWarmup()
             coroutineContext.ensureActive()
             throw java.io.IOException("Metadata request timed out", timeout)
+        } catch (cancelled: CancellationException) {
+            requestWarmup()
+            throw cancelled
         }
     }
 
@@ -528,8 +548,12 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                     }
                 }
             } catch (timeout: TimeoutCancellationException) {
+                requestWarmup()
                 coroutineContext.ensureActive()
                 throw java.io.IOException("Playlist request timed out after 90 seconds", timeout)
+            } catch (cancelled: CancellationException) {
+                requestWarmup()
+                throw cancelled
             }
         }
     suspend fun download(job: DownloadJob, directory: File, started: ()->Unit,
@@ -588,7 +612,7 @@ class DownloadEngine(private val context: Context, private val store: LocalStore
                     trace.sample("aria_init", SystemClock.elapsedRealtime() - ariaStarted)
                 }
             }
-            var metadata = cachedDownloadSnapshot(job, trace)
+            var metadata = cachedDownloadSnapshot(job, trace, ffmpegStarted)
             val mergeInputs = linkedSetOf<String>()
             val finalInputs = linkedMapOf<String, Set<String>>()
             val root = directory.canonicalFile

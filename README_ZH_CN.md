@@ -60,6 +60,7 @@ Android 应用界面目前支持**土耳其语、英语、德语、法语和俄�
 
 ```bash
 python3 scripts/package_native_curl.py
+python3 scripts/build_webp.py
 ./gradlew --no-daemon :app:assembleDebug
 ```
 

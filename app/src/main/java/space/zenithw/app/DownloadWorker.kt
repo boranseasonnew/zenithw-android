@@ -137,7 +137,10 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
             for(output in outputs) {
                 saved.add(publish(output,job,outputDirectory).toString())
                 // Preserve each successful URI even if a later copy fails.
-                app.store.change(job.id) { it.copy(files=saved.toList()) }
+                if(!app.store.recordPublishedFiles(job.id,saved)) {
+                    ensureSaving(job.id)
+                    throw DownloadFailureException(RecoveryFailure(RecoveryKind.OUTPUT), "Cannot persist published file")
+                }
                 output.delete()
             }
             publishedAll=true
@@ -493,7 +496,7 @@ class DownloadWorker(context: Context,params: WorkerParameters): CoroutineWorker
                 // WorkManager only invokes a backed-off task once its timer has elapsed.
                 (it.phase != "retry_wait" || it.id == claimingId) &&
                 (isLocalSaving(it, outputDirectory) ||
-                    ((it.state != JobState.SAVING || online) &&
+                    (online &&
                         it.options.scheduledAt <= now && (!it.options.wifiOnly || wifi) &&
                         (!it.options.unmeteredOnly || unmetered) && (!it.options.chargingOnly || charging))) }
                 .sortedWith(compareByDescending<DownloadJob> { it.priority }.thenBy { it.queueOrder }.thenBy { it.createdAt })
