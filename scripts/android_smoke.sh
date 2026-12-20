@@ -97,7 +97,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 nodes=list(ET.parse('smoke-results/home.xml').getroot().iter('node'))
 labels=[node.get('text','') or node.get('content-desc','') for node in nodes]
-for label in ('Zenith','Yapıştır','İndir','Ayarlar','Toplu indirme ve komutlar'):
+for label in ('Zenith','Yapıştır','İndir','Ayarlar','Diğer'):
     assert label in labels, (label,labels)
 for slogan in ('Bir bağlantı.', 'Hepsi senin.', 'DAHA AZ ADIM','Bağlantını getir.','Video, ses ve oynatma listelerini cihazında indir.'):
     assert not any(slogan in label for label in labels), labels
@@ -108,8 +108,10 @@ logo=next(node for node in nodes if node.get('text')=='Zenith')
 root_bounds=bounds(nodes[0])
 y=bounds(url)
 ratio=(y[1]+y[3])/2/root_bounds[3]
-assert .65<ratio<.95, ('URL must be within one-handed reach at the bottom',ratio)
-assert bounds(logo)[3]<root_bounds[3]*.25, 'Logo must stay at top left'
-print('PASS: five languages, persistence and one-handed home on Android 13; URL ratio',ratio)
+assert .20<ratio<.60, ('Link field should leave space for recent downloads',ratio)
+assert bounds(logo)[3]<=y[1], 'Title must stay above the link field'
+gear=bounds(next(node for node in nodes if node.get('content-desc')=='Ayarlar'))
+assert gear[0]>root_bounds[2]*.65 and gear[3]<=y[1], 'Settings must stay at top right'
+print('PASS: five languages, persistence and home navigation on Android 13; URL ratio',ratio)
 PY
 require_all_tests_passed

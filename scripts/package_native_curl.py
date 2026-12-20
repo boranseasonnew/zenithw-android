@@ -208,6 +208,7 @@ def _package(manifest, abis, cache, output, assets, require_16k, src):
         raise ValueError("Unsupported native curl manifest")
     provenance = dict(version=manifest["version"], source_commit=manifest["source_commit"],
                       profile=manifest["profile"], abis={})
+    mismatches = []
     for abi in abis:
         if abi not in {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"} or abi not in manifest["abis"]:
             raise ValueError("Unsupported Android ABI: "+abi)
@@ -217,13 +218,18 @@ def _package(manifest, abis, cache, output, assets, require_16k, src):
         if src is not None:
             from relink_curl import build
             binary, info = build(src, abi, record, cache)
-            if sha256(binary) != record["linked_sha256"] or not set(info["needed"]) <= SYSTEM_LIBRARIES:
-                raise ValueError("Unexpected rebuilt native curl: "+abi+" "+sha256(binary))
+            if not set(info["needed"]) <= SYSTEM_LIBRARIES:
+                raise ValueError("Unexpected native curl dependency: "+abi)
+            if sha256(binary) != record["linked_sha256"]:
+                mismatches.append(abi+" "+sha256(binary))
+                continue
             provenance["cli_commit"] = manifest["cli_commit"]
         atomic_write(output/abi/manifest["output_name"], binary, executable=True)
         for name, content in licenses.items():
             atomic_write(assets/name, content)
         provenance["abis"][abi] = dict(info, sha256=sha256(binary), bytes=len(binary))
+    if mismatches:
+        raise ValueError("Unexpected rebuilt native curl: "+", ".join(mismatches))
     atomic_write(assets/"provenance.json", (json.dumps(provenance, indent=2)+"\n").encode())
     return provenance
 
