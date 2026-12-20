@@ -46,7 +46,7 @@ remain in the manifest for license and archive checks. The APK uses a separate
 the pinned curl-impersonate patch to curl 8.23.0, compiles the client with
 the NDK and links the official full static archive. The manifest pins these
 inputs and the resulting executables separately in `static_sha256` and
-`linked_sha256`. No TLS library is compiled from scratch by this recipe.
+`linked_sha256` (Linux), with a separate `windows_linked_sha256` for the Windows NDK. No TLS library is compiled from scratch by this recipe.
 Run `python scripts/check_apk_elf.py path/to/app.apk` after packaging.
 
 Static artifact checks and local adapter tests do not prove that a particular

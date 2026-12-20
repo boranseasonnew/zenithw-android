@@ -41,7 +41,7 @@ def verify_apk(apk, abi, version, version_code, build_tools, certificate):
     manifest = json.loads((Path(__file__).resolve().parents[1] / 'native-curl-manifest.json').read_text())
     with zipfile.ZipFile(apk) as archive:
         native = archive.read(f'lib/{abi}/libzenithcurl.so')
-        if hashlib.sha256(native).hexdigest() != manifest['abis'][abi]['linked_sha256']:
+        if hashlib.sha256(native).hexdigest() != manifest['abis'][abi]["windows_linked_sha256" if os.name == "nt" else "linked_sha256"]:
             raise ValueError(f"{apk}: native browser executable differs from the reviewed upstream pin")
         for name, expected in manifest['licenses'].items():
             notice = archive.read('assets/third_party/native-curl/' + name)

@@ -220,7 +220,7 @@ def _package(manifest, abis, cache, output, assets, require_16k, src):
             binary, info = build(src, abi, record, cache)
             if not set(info["needed"]) <= SYSTEM_LIBRARIES:
                 raise ValueError("Unexpected native curl dependency: "+abi)
-            if sha256(binary) != record["linked_sha256"]:
+            if sha256(binary) != record["windows_linked_sha256" if os.name == "nt" else "linked_sha256"]:
                 mismatches.append(abi+" "+sha256(binary))
                 continue
             provenance["cli_commit"] = manifest["cli_commit"]
