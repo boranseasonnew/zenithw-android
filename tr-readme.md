@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/zenithw-logo.png" width="88" height="88" alt="ZenithW logosu">
+  <img src="docs/assets/zenithw-christmas.png" width="88" height="88" alt="ZenithW logosu">
 </p>
 
 <h1 align="center">ZenithW Android</h1>
